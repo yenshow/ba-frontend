@@ -59,6 +59,9 @@ export interface AlertListResponse {
 	total: number
 	limit: number
 	offset: number
+	/** 伺服器查詢當下時間（ISO），供增量游標起點 */
+	asOf?: string
+	nextCursor?: { afterUpdatedAt: string; afterId: number } | null
 }
 
 export interface AlertHistoryItem {
@@ -84,6 +87,10 @@ export interface AlertFilters {
 	end_date?: string
 	time_field?: "created_at" | "updated_at"
 	updated_after?: string
+	/** keyset：全量校準（status=active + orderBy=id）或增量第二鍵 */
+	after_id?: number
+	/** keyset 增量：updated_at + id */
+	after_updated_at?: string
 	limit?: number
 	offset?: number
 	orderBy?: string

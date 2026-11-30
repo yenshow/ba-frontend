@@ -119,9 +119,10 @@ import { useAlertLogRbac } from "~/composables/core/useAccessGate";
 import PermissionActionButton from "~/components/common/PermissionActionButton.vue";
 import { useAlertMonitor } from "~/composables/monitoring/useAlertMonitor";
 import { useAlertEventBus } from "~/composables/monitoring/alertMonitor/useAlertEventBus";
+import { useWebSocket } from "~/composables/websocket/useWebSocket";
 import { useErrorHandler } from "~/composables/core/useErrorHandler";
 import { useAlertApi } from "~/composables/systems/alerts/useAlertApi";
-import type { AlertNewEvent, AlertUpdatedEvent } from "~/types/websocket";
+import { EVENT_COALESCE_MS } from "~/utils/realtimeTiming";
 import { getSourceLabel, getTypeLabel, getSeverityLabel } from "~/utils/alertUtils";
 import { getTimeRangeUTC, formatDateTime } from "~/utils/dateUtils";
 import { exportCsv } from "~/utils/csvExport";
@@ -181,7 +182,9 @@ const {
 	offAlertUpdated: busOffAlertUpdated,
 	offAlertDailyRollover: busOffAlertDailyRollover
 } = useAlertEventBus();
+const { isConnected } = useWebSocket();
 const { handleError: handleApiError } = useErrorHandler();
+let wasAlertLogConnected = false;
 
 const confirmDialog = useConfirmDialog();
 const showConfirmDialog = computed({
@@ -208,6 +211,18 @@ const alertModeTabs = computed(() => {
 const ruleManagementRef = ref<{ openCreateRuleDialog: () => void } | null>(null);
 const ruleFilterSource = ref<"" | AlertSource>("");
 const ruleFilterType = ref<"" | AlertType>("");
+
+/** `?mode=rules&source=` 深鏈（權限就緒後／onMounted 共用） */
+const applyRulesDeepLink = () => {
+	if (!canOpenRules.value) return;
+	const route = useRoute();
+	if (route.query.mode !== "rules") return;
+	currentMode.value = "rules";
+	const sourceParam = route.query.source;
+	if (typeof sourceParam === "string" && sourceParam) {
+		ruleFilterSource.value = sourceParam as AlertSource;
+	}
+};
 
 const ruleTypeOptions: { value: "" | AlertType; label: string }[] = [
 	{ value: "", label: "全部類型" },
@@ -311,7 +326,9 @@ const pendingIgnoreAction = ref<{
 } | null>(null);
 
 // 載入未解決警示數量（根據時間範圍篩選）
+let countRequest = 0;
 const loadUnresolvedCount = async () => {
+	const request = ++countRequest;
 	try {
 		const result = await alertApi.getUnresolvedAlertCount({
 			source: (filterSource.value as AlertSource) || undefined,
@@ -319,16 +336,18 @@ const loadUnresolvedCount = async () => {
 			end_date: filterEndDate.value || undefined,
 			...({ time_field: "updated_at" } as Record<string, unknown>)
 		});
-		unresolvedCount.value = result.count;
+		if (request === countRequest) unresolvedCount.value = result.count;
 	} catch (error) {
 		alertLogLogger.warn("載入未解決警示數量失敗", error);
 	}
 };
 
-// 處理警報操作後的重新載入
-const reloadAfterAction = async () => {
-	load({}, true); // 立即執行
-	loadUnresolvedCount();
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+const refreshAlerts = () => {
+	if (refreshTimer) clearTimeout(refreshTimer);
+	refreshTimer = undefined;
+	void load({}, true);
+	void loadUnresolvedCount();
 };
 
 // 處理忽視/取消忽視操作的通用函數
@@ -373,7 +392,7 @@ const handleConfirmIgnoreAction = async () => {
 			);
 		}
 		toast.success(successMessage, 3000);
-		await reloadAfterAction();
+		refreshAlerts();
 	} catch (error) {
 		handleApiError(error, pending.errorMessage);
 	} finally {
@@ -409,89 +428,13 @@ const handleUnignore = (alert: Alert) =>
 // 獲取當前篩選條件對應的狀態
 const getFilterStatus = (): AlertStatus | undefined =>
 	filterStatus.value !== "all" ? (filterStatus.value as AlertStatus) : undefined;
-
-const getAlertKey = (alert: Pick<Alert, "id" | "dimension_key">): string =>
-	`${alert.id}:${alert.dimension_key || "default"}`;
-
-// 檢查警報是否符合當前篩選條件
-const startMs = computed(() =>
-	filterStartDate.value ? new Date(filterStartDate.value).getTime() : null
-);
-const endMs = computed(() =>
-	filterEndDate.value ? new Date(filterEndDate.value).getTime() : null
-);
-
-const matchesFilters = (alert: Alert): boolean => {
-	const currentStatus = getFilterStatus();
-	if (currentStatus && alert.status !== currentStatus) return false;
-	if (filterSource.value && alert.source !== filterSource.value) return false;
-
-	if (startMs.value != null || endMs.value != null) {
-		const alertTime = new Date(alert.updated_at).getTime();
-
-		if (startMs.value != null && alertTime < startMs.value) return false;
-		if (endMs.value != null && alertTime > endMs.value) return false;
-	}
-
-	return true;
-};
-
-// 處理新警報事件（WebSocket）
-const handleAlertNew = (alert: AlertNewEvent) => {
-	// 檢查是否已存在
-	if (alerts.value.find(a => getAlertKey(a) === getAlertKey(alert))) return;
-
-	// 檢查是否符合篩選條件
-	if (!matchesFilters(alert)) {
-		if (alert.status === "active") {
-			alertLogLogger.warn(
-				`新警報 ${alert.id} 不在當前時間範圍內，創建時間: ${alert.created_at}, 更新時間: ${alert.updated_at}`
-			);
-		}
-		return;
-	}
-
-	// 正常添加到列表
-	if (offset.value === 0) {
-		alerts.value.unshift(alert);
-	}
-	totalAlerts.value += 1;
-
-	if (alert.status === "active") {
-		unresolvedCount.value++;
-	}
-
-	// 攝影機連動彈窗為全域（layout）處理
-};
-
-// 處理警報更新事件（WebSocket）
-const handleAlertUpdated = (data: AlertUpdatedEvent) => {
-	const { alert, oldStatus, newStatus } = data;
-	const index = alerts.value.findIndex(a => getAlertKey(a) === getAlertKey(alert));
-	const matches = matchesFilters(alert);
-
-	if (index !== -1) {
-		alerts.value[index] = { ...alerts.value[index], ...alert };
-		if (!matches) {
-			alerts.value.splice(index, 1);
-			totalAlerts.value = Math.max(0, totalAlerts.value - 1);
-		}
-	} else if (matches && offset.value === 0) {
-		alerts.value.unshift(alert);
-		totalAlerts.value += 1;
-	}
-
-	if (oldStatus === "active" && (newStatus === "resolved" || newStatus === "ignored")) {
-		unresolvedCount.value = Math.max(0, unresolvedCount.value - 1);
-	} else if ((oldStatus === "resolved" || oldStatus === "ignored") && newStatus === "active") {
-		unresolvedCount.value++;
-	}
-};
-
-const handleAlertDailyRollover = () => {
-	if (currentMode.value !== "alerts") return;
-	load({}, true);
-	void loadUnresolvedCount();
+const scheduleAlertRefresh = () => {
+	if (refreshTimer) return;
+	refreshTimer = setTimeout(() => {
+		refreshTimer = undefined;
+		if (isLoading.value) scheduleAlertRefresh();
+		else refreshAlerts();
+	}, EVENT_COALESCE_MS);
 };
 
 // 攝影機連動彈窗已改為全域（layout）；此處不再處理攝影機連動/串流啟動
@@ -601,7 +544,9 @@ watch([filterStatus, filterSource, filterStartDate, filterEndDate], () => {
 watch(canOpenRules, canRules => {
 	if (!canRules && currentMode.value !== "alerts") {
 		currentMode.value = "alerts";
+		return;
 	}
+	applyRulesDeepLink();
 });
 
 // 初始化時間範圍為「今天」（本地日界半開，與 TimeRangePicker 一致）
@@ -684,23 +629,37 @@ onMounted(async () => {
 	if (typeof sourceParam === "string" && sourceParam) {
 		filterSource.value = sourceParam;
 	}
+	applyRulesDeepLink();
 
-	load({}, true); // 立即執行
-	void loadUnresolvedCount();
+	refreshAlerts();
 
 	// 透過 EventBus 訂閱（唯一 WS 層由 useAlertEventBus 管理）
-	busOnAlertNew(handleAlertNew);
-	busOnAlertUpdated(handleAlertUpdated);
-	busOnAlertDailyRollover(handleAlertDailyRollover);
+	busOnAlertNew(scheduleAlertRefresh);
+	busOnAlertUpdated(scheduleAlertRefresh);
+	busOnAlertDailyRollover(scheduleAlertRefresh);
+
+	wasAlertLogConnected = isConnected.value;
 
 	// 處理 alertId 查詢參數
 	await handleAlertIdQuery();
 });
 
+watch(
+	() => isConnected.value,
+	connected => {
+		if (connected && !wasAlertLogConnected) {
+			refreshAlerts();
+		}
+		wasAlertLogConnected = connected;
+	}
+);
+
 // 組件卸載時清理
 onUnmounted(() => {
-	busOffAlertNew(handleAlertNew);
-	busOffAlertUpdated(handleAlertUpdated);
-	busOffAlertDailyRollover(handleAlertDailyRollover);
+	if (refreshTimer) clearTimeout(refreshTimer);
+	countRequest += 1;
+	busOffAlertNew(scheduleAlertRefresh);
+	busOffAlertUpdated(scheduleAlertRefresh);
+	busOffAlertDailyRollover(scheduleAlertRefresh);
 });
 </script>

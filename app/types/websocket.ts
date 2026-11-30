@@ -12,6 +12,7 @@ export type WebSocketStatus = "disconnected" | "connecting" | "connected" | "err
 export interface AlertNewEvent extends Alert {}
 
 export interface AlertUpdatedEvent {
+	ruleChanged?: true
 	alert: Alert;
 	oldStatus: string;
 	newStatus: string;

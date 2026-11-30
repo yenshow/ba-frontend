@@ -12,7 +12,7 @@ import type {
 	CameraStreamState,
 	CameraLocationContext,
 } from "~/components/alerts/AlertCameraLinkagePopup.vue"
-import type { AlertNewEvent } from "~/types/websocket"
+import type { AlertNewEvent, AlertUpdatedEvent } from "~/types/websocket"
 
 const normalizeCameraDeviceIds = (ids: number[]): number[] =>
 	[...new Set(ids.map((v) => Number(v)).filter((n) => Number.isFinite(n) && n > 0))].slice(0, 4)
@@ -58,7 +58,7 @@ export const useAlertCameraLinkagePopup = () => {
 	const deviceApi = useDeviceApi()
 	const nvrApi = useNvrApi()
 	const locationApi = useLocationApi()
-	const { onAlertNew, offAlertNew } = useAlertEventBus()
+	const { onAlertNew, offAlertNew, onAlertUpdated, offAlertUpdated } = useAlertEventBus()
 
 	const handleClose = () => {
 		state.open = false
@@ -286,9 +286,14 @@ export const useAlertCameraLinkagePopup = () => {
 		void maybeOpenByRule(ruleId, alert)
 	}
 
+	const handleAlertUpdated = (event: AlertUpdatedEvent) => {
+		if (event.ruleChanged && event.alert.status === "active") handleAlertNew(event.alert)
+	}
+
 	const start = () => {
 		// Set.add 冪等；監控重啟若曾誤清 handler，這裡仍能補回
 		onAlertNew(handleAlertNew)
+		onAlertUpdated(handleAlertUpdated)
 		started = true
 	}
 
@@ -296,6 +301,7 @@ export const useAlertCameraLinkagePopup = () => {
 		if (!started) return
 		started = false
 		offAlertNew(handleAlertNew)
+		offAlertUpdated(handleAlertUpdated)
 		handleClose()
 	}
 

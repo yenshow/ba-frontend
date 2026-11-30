@@ -60,7 +60,11 @@ export default defineNuxtConfig({
 	// TypeScript 配置
 	typescript: {
 		strict: false,
-		typeCheck: false
+		typeCheck: false,
+		// Playwright 設定／e2e 不在 Nuxt 預設 node include；納入後才有 node:path／process 型別
+		nodeTsConfig: {
+			include: ["../playwright.config.ts", "../e2e/**/*.ts"],
+		},
 	},
 
 	// cardQrUtils 使用 CJS 套件 qrcode；dev 預先 bundle 避免整頁重載
