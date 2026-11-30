@@ -2,7 +2,7 @@ export type EnergyLoadShedStage = {
 	level: 1 | 2 | 3
 	enabled: boolean
 	threshold_pct: number
-	/** 二期：設備卸載／關閉目標；目前一律空陣列 */
+	/** 二期預留：設備卸載目標；目前一律空陣列（契約分級僅告警，不執行卸載） */
 	actions: unknown[]
 }
 
@@ -33,13 +33,6 @@ export type EnergyElectricityTariff = {
 	off_peak: EnergyTouBand
 }
 
-export type EnergyPowerFactorAdjustment = {
-	enabled: boolean
-	baseline_pct: number
-	rate_per_point_pct: number
-	reward_cap_pct: number
-}
-
 export type EnergyTouLineItem = {
 	band: "peak" | "semi_peak" | "off_peak"
 	season: "summer" | "non_summer"
@@ -60,16 +53,6 @@ export type EnergyMonthElectricityCost = {
 	semi_peak_kwh?: number
 	off_peak_kwh?: number
 	touLineItems?: EnergyTouLineItem[]
-	powerFactor?: {
-		enabled: boolean
-		avgPercent: number | null
-		baselinePercent: number
-		rewardCapPercent: number
-		billDeltaPercent: number
-		adjustmentAmount: number
-		sampleDeviceCount: number
-		applied: boolean
-	}
 }
 
 export type EnergySettingsConfig = {
@@ -90,7 +73,6 @@ export type EnergySettingsConfig = {
 	water_usage_vs_avg_enabled: boolean
 	include_device_ids: number[]
 	electricity_tariff: EnergyElectricityTariff
-	power_factor_adjustment: EnergyPowerFactorAdjustment
 	water_tariff: { rate: number }
 	load_shed_stages: EnergyLoadShedStage[]
 }
@@ -105,8 +87,17 @@ export type EnergyDashboardSummary = {
 	todayEnergyKwh: number
 	todayWaterM3: number
 	contractCapacityKw: number
-	currentDemandKw: number
-	currentPowerKw: number
+	currentDemandKw: number | null
+	currentPowerKw: number | null
+	demandSampledAt?: string | null
+	demandCoverage?: {
+		included: number
+		fresh: number
+		stale: number
+		missing: number
+	}
+	demandStale?: boolean
+	demandSource?: "demand" | "active_power" | null
 	overContract: boolean
 	demandAlertEnabled: boolean
 	monthElectricityCost: EnergyMonthElectricityCost
@@ -215,7 +206,7 @@ export type EnergyNotificationsResponse = {
 	totalInsights: number
 }
 
-/** GET /energy/dashboard/metering — 電表即時量測 */
+/** GET /energy/dashboard/metering — 電表狀態（累積度數／瞬時；≠ 儀表板時段用量） */
 export type EnergyMeteringMeter = {
 	deviceId: number
 	deviceName: string

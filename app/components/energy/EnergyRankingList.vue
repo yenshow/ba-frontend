@@ -10,7 +10,10 @@ const rankClass = (index: number) => (index < 3 ? "bg-amber-400" : "bg-white/10"
 
 <template>
 	<div>
-		<h3 class="mb-4 text-center text-xl font-semibold tracking-[4px] 2xl:text-2xl">今日用電排行</h3>
+		<div class="mb-4 text-center">
+			<h3 class="text-xl font-semibold tracking-[4px] 2xl:text-2xl">今日用電排行</h3>
+			<p class="mt-1 text-xs tracking-wider text-white/40 2xl:text-sm">依電表設備</p>
+		</div>
 		<ol class="space-y-3">
 			<li
 				v-for="(item, index) in items"

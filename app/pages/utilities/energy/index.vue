@@ -82,13 +82,20 @@ const kpiCards = computed(() => {
 	const s = summary.value
 	const day = kpiDaySeries.value
 	const month = kpiMonthSeries.value
+	const contractKw = Number(s?.contractCapacityKw) || 0
+	const contractUnset = contractKw <= 0
 	return [
 		{
 			key: "today-energy",
 			label: "今日用電量",
+			sublabel: "時段用量",
 			icon: "/energy/today-electricity.png",
 			value: (s?.todayEnergyKwh ?? 0).toLocaleString(),
 			unit: "kWh",
+			unitBefore: false,
+			hint: null as string | null,
+			warn: false,
+			detail: false,
 			spark: {
 				values: day.map((p) => p.energyKwh),
 				tone: "energy",
@@ -98,9 +105,14 @@ const kpiCards = computed(() => {
 		{
 			key: "today-water",
 			label: "今日用水量",
+			sublabel: "時段用量",
 			icon: "/energy/today-water.png",
 			value: (s?.todayWaterM3 ?? 0).toLocaleString(),
 			unit: "m³",
+			unitBefore: false,
+			hint: null as string | null,
+			warn: false,
+			detail: false,
 			spark: {
 				values: day.map((p) => p.waterM3),
 				tone: "water",
@@ -110,21 +122,31 @@ const kpiCards = computed(() => {
 		{
 			key: "contract",
 			label: "契約容量",
+			sublabel: null as string | null,
 			icon: "/energy/carbon-emission.png",
 			iconClass: "mb-auto mt-1.5",
-			value: (s?.contractCapacityKw ?? 0).toLocaleString(),
-			unit: "kW",
-			hint: `目前 ${(s?.currentDemandKw ?? 0).toLocaleString()} kW`,
-			warn: Boolean(s?.overContract),
+			value: contractUnset ? "未設定" : contractKw.toLocaleString(),
+			unit: contractUnset ? "" : "kW",
+			unitBefore: false,
+			hint: s?.demandStale
+				? "目前需量：資料逾時"
+				: s?.currentDemandKw == null
+					? "目前需量：尚無有效讀數"
+					: `目前需量 ${s.currentDemandKw.toLocaleString()} kW`,
+			warn: !contractUnset && Boolean(s?.overContract),
+			detail: false,
 			spark: null as KpiSpark | null,
 		},
 		{
 			key: "elec-cost",
 			label: "本月參考電費",
+			sublabel: "非正式帳單",
 			icon: "/energy/reference-cost.png",
 			value: (s?.monthElectricityCost?.amount ?? 0).toLocaleString(),
 			unit: "NT$",
 			unitBefore: true,
+			hint: null as string | null,
+			warn: false,
 			detail: true,
 			spark: {
 				values: month.map((p) => p.energyKwh),
@@ -135,10 +157,14 @@ const kpiCards = computed(() => {
 		{
 			key: "water-cost",
 			label: "本月參考水費",
+			sublabel: "非正式帳單",
 			icon: "/energy/reference-cost.png",
 			value: (s?.monthWaterCost?.amount ?? 0).toLocaleString(),
 			unit: "NT$",
 			unitBefore: true,
+			hint: null as string | null,
+			warn: false,
+			detail: false,
 			spark: {
 				values: month.map((p) => p.waterM3),
 				tone: "cost",
@@ -190,17 +216,18 @@ const stopWsRefetch = setupDebouncedRefetchListeners(
 )
 onScopeDispose(stopWsRefetch)
 
-/** 用水趨勢仍開完整報表；用電改跳轉即時量測頁 */
+const handleOpenMetering = () => {
+	void navigateTo("/utilities/energy/metering")
+}
+
 const handleOpenTrendReport = (mode: EnergyTrendReportMode) => {
-	if (mode === "energy") {
-		void navigateTo("/utilities/energy/metering")
-		return
-	}
 	trendReportMode.value = mode
 	showTrendReport.value = true
 }
 
-const trendReportTitle = computed(() => "用水趨勢 - 完整報表")
+const trendReportTitle = computed(() =>
+	trendReportMode.value === "energy" ? "用電趨勢 - 完整報表" : "用水趨勢 - 完整報表"
+)
 
 onMounted(async () => {
 	await refreshAll()
@@ -213,7 +240,7 @@ onMounted(async () => {
 		<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
 			<header class="flex flex-col gap-1 2xl:gap-2">
 				<h1 class="page-title">能源管理</h1>
-				<p class="page-subtitle">用電／用水趨勢、契約容量與參考費用總覽</p>
+				<p class="page-subtitle">營運總覽：時段用量、契約需量與參考費用（非正式帳單）</p>
 			</header>
 
 			<div class="flex shrink-0 flex-wrap items-center gap-3 2xl:gap-4">
@@ -257,14 +284,24 @@ onMounted(async () => {
 						<div class="mb-1 text-base font-medium tracking-widest text-white 2xl:text-lg">
 							{{ card.label }}
 						</div>
+						<p
+							v-if="card.sublabel"
+							class="mb-1 text-xs tracking-wider text-white/40 2xl:text-sm"
+						>
+							{{ card.sublabel }}
+						</p>
 						<div class="flex items-baseline gap-2">
-							<span v-if="card.unitBefore" class="text-2xl text-white/80 2xl:text-3xl">{{
-								card.unit
-							}}</span>
+							<span
+								v-if="card.unitBefore && card.unit"
+								class="text-2xl text-white/80 2xl:text-3xl"
+								>{{ card.unit }}</span
+							>
 							<div :class="kpiValueClass">{{ card.value }}</div>
-							<span v-if="!card.unitBefore" class="text-2xl text-white/80 2xl:text-3xl">{{
-								card.unit
-							}}</span>
+							<span
+								v-if="!card.unitBefore && card.unit"
+								class="text-2xl text-white/80 2xl:text-3xl"
+								>{{ card.unit }}</span
+							>
 						</div>
 						<p
 							v-if="card.hint"
@@ -320,19 +357,27 @@ onMounted(async () => {
 							button-class="!px-2.5 !py-1 !text-sm 2xl:!text-base"
 							@update:model-value="panel.setRange"
 						/>
-						<button
-							v-if="canReportFull"
-							type="button"
-							class="text-sm text-white/70 transition-colors hover:text-white 2xl:text-base"
-							:aria-label="
-								panel.mode === 'energy'
-									? '查看電表即時量測'
-									: '查看用水趨勢完整報表'
-							"
-							@click="handleOpenTrendReport(panel.mode)"
-						>
-							查看全部
-						</button>
+						<template v-if="canReportFull">
+							<button
+								v-if="panel.mode === 'energy'"
+								type="button"
+								class="text-sm text-white/70 transition-colors hover:text-white 2xl:text-base"
+								aria-label="開啟電表狀態"
+								@click="handleOpenMetering"
+							>
+								電表狀態
+							</button>
+							<button
+								type="button"
+								class="text-sm text-white/70 transition-colors hover:text-white 2xl:text-base"
+								:aria-label="
+									panel.mode === 'energy' ? '開啟用電完整報表' : '開啟用水完整報表'
+								"
+								@click="handleOpenTrendReport(panel.mode)"
+							>
+								完整報表
+							</button>
+						</template>
 					</div>
 				</div>
 				<EnergyTrendChart

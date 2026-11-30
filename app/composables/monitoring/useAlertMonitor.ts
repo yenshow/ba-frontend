@@ -1,10 +1,12 @@
 import type { Alert } from "~/types/alert"
 import type { AlertNewEvent, AlertUpdatedEvent } from "~/types/websocket"
+import { watch } from "vue"
 import { useToast } from "~/composables/core/useToast"
 import { useAlertPolling } from "~/composables/monitoring/alertMonitor/useAlertPolling"
 import { useAlertEventBus } from "~/composables/monitoring/alertMonitor/useAlertEventBus"
 import { useUnresolvedAlertCount } from "~/composables/monitoring/alertMonitor/useUnresolvedAlertCount"
 import { useAccessGate } from "~/composables/core/useAccessGate"
+import { useWebSocket } from "~/composables/websocket/useWebSocket"
 import { useWsFallbackPolling } from "~/composables/monitoring/useWsFallbackPolling"
 import { PERM } from "~/config/permissionCodes"
 import { getSourceLabel, getSeverityLabel } from "~/utils/alertUtils"
@@ -77,11 +79,13 @@ const normalizeAlertMessageForToast = (alert: Alert): string => {
 
 export const useAlertMonitor = () => {
 	const { warning, error, info, removeToast, updateToast, toasts } = useToast()
-	const { checkNewAlerts, reset } = useAlertPolling()
+	const { syncAlerts, reset } = useAlertPolling()
+	const { isConnected } = useWebSocket()
 	const { canLoadFeature } = useAccessGate()
 	const alertGate = { permissionCode: PERM.alertLog.module } as const
 
 	const isMonitoring = useState<boolean>("alert-monitor:is-monitoring", () => false)
+	let wasConnected = false
 
 	const {
 		setup: setupEventBus,
@@ -235,40 +239,42 @@ export const useAlertMonitor = () => {
 		upsertAlertToast(data.alert)
 	}
 
-	/** 日界線批次結案：關閉持久警報 Toast（未逐筆 alert:updated） */
-	const handleAlertDailyRollover = () => {
-		const keys = [...activeAlertKeys.value]
-		for (const key of keys) {
+	const removeToastsNotInActiveSet = (currentActiveAlertIds: Set<number>) => {
+		const toRemove = [...activeAlertKeys.value].filter((key) => {
+			const [idPart] = key.split(":")
+			const alertId = Number(idPart)
+			return Number.isFinite(alertId) && !currentActiveAlertIds.has(alertId)
+		})
+		for (const key of toRemove) {
 			removeAlertToast(key)
 		}
-		removeSummaryToast()
-		void loadUnresolvedAlertCount()
 	}
 
-	const checkAlertsByPolling = async () => {
-		await checkNewAlerts(
-			shouldProcessAlert,
-			(alert) => {
-				upsertAlertToast(alert)
-			},
-			(currentActiveAlertIds) => {
-				const toRemove = [...activeAlertKeys.value].filter((key) => {
-					const [idPart] = key.split(":")
-					const alertId = Number(idPart)
-					return Number.isFinite(alertId) && !currentActiveAlertIds.has(alertId)
-				})
-
-				for (const key of toRemove) {
-					removeAlertToast(key)
-				}
-			}
-		)
+	const reconcileAlerts = async () => {
+		await syncAlerts(upsertAlertToast, removeToastsNotInActiveSet, true)
+		if (isMonitoring.value) void loadUnresolvedAlertCount()
 	}
+
+	const checkAlertsByPolling = () => syncAlerts(upsertAlertToast, removeToastsNotInActiveSet)
 
 	const alertFallback = useWsFallbackPolling({
 		callback: () => void checkAlertsByPolling(),
 		active: isMonitoring,
 	})
+
+	watch(
+		() => isConnected.value,
+		(connected) => {
+			if (!isMonitoring.value) {
+				wasConnected = connected
+				return
+			}
+			if (connected && !wasConnected) {
+				void reconcileAlerts()
+			}
+			wasConnected = connected
+		}
+	)
 
 	const startMonitoring = () => {
 		if (!process.client) return
@@ -281,15 +287,15 @@ export const useAlertMonitor = () => {
 		}
 
 		isMonitoring.value = true
+		wasConnected = isConnected.value
 
 		setupEventBus()
 		busOnAlertNew(handleAlertNew)
 		busOnAlertUpdated(handleAlertUpdated)
-		busOnAlertDailyRollover(handleAlertDailyRollover)
+		busOnAlertDailyRollover(reconcileAlerts)
 		alertFallback.sync()
 
-		void checkAlertsByPolling()
-		void loadUnresolvedAlertCount()
+		void reconcileAlerts()
 		startAlertCountMonitoring()
 	}
 
@@ -297,12 +303,13 @@ export const useAlertMonitor = () => {
 		if (!isMonitoring.value) return
 
 		isMonitoring.value = false
+		wasConnected = false
 		alertFallback.stop()
 		reset()
 		// 只卸載 Toast／badge 自身 handler，勿 clearAll（會誤清攝影機連動彈窗等訂閱）
 		busOffAlertNew(handleAlertNew)
 		busOffAlertUpdated(handleAlertUpdated)
-		busOffAlertDailyRollover(handleAlertDailyRollover)
+		busOffAlertDailyRollover(reconcileAlerts)
 		teardownEventBus()
 		stopAlertCountMonitoring()
 

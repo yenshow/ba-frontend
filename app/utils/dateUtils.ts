@@ -8,49 +8,58 @@
  * 函式名 `getTimeRangeUTC` 為歷史名稱：實際為本地日界，回傳 Date 再 `toISOString()` 送 API。
  */
 
-/**
- * 本地日曆時間範圍（半開區間）。
- * `last_7_days`＝含今天共 7 曆日（start＝today−6），與後端 last7days 天數對齊。
- */
-export function getTimeRangeUTC(preset: string): { start: Date; end: Date } {
-	const now = new Date();
-	const y = now.getFullYear();
-	const m = now.getMonth();
-	const d = now.getDate();
-	const endDefault = new Date(y, m, d + 1, 0, 0, 0, 0);
+export const TAIPEI_TIME_ZONE = "Asia/Taipei";
+export type DayRangeTimeZone = typeof TAIPEI_TIME_ZONE;
+const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const calendarMidnight = (year: number, month: number, day: number, timeZone?: DayRangeTimeZone) =>
+	timeZone ? new Date(Date.UTC(year, month, day) - TAIPEI_OFFSET_MS) : new Date(year, month, day);
+
+/** 半開日曆區間。預設用瀏覽器日界，能源報表可指定台北日界。 */
+export function getTimeRangeUTC(
+	preset: string,
+	timeZone?: DayRangeTimeZone,
+	now = new Date(),
+): { start: Date; end: Date } {
+	const calendar = timeZone ? new Date(now.getTime() + TAIPEI_OFFSET_MS) : now;
+	const y = timeZone ? calendar.getUTCFullYear() : calendar.getFullYear();
+	const m = timeZone ? calendar.getUTCMonth() : calendar.getMonth();
+	const d = timeZone ? calendar.getUTCDate() : calendar.getDate();
+	const dayOfWeek = timeZone ? calendar.getUTCDay() : calendar.getDay();
+	const dayStart = (offset = 0) => calendarMidnight(y, m, d + offset, timeZone);
+	const endDefault = dayStart(1);
 
 	switch (preset) {
 		case "today":
-			return { start: new Date(y, m, d, 0, 0, 0, 0), end: endDefault };
+			return { start: dayStart(), end: endDefault };
 		case "yesterday":
 			return {
-				start: new Date(y, m, d - 1, 0, 0, 0, 0),
-				end: new Date(y, m, d, 0, 0, 0, 0),
+				start: dayStart(-1),
+				end: dayStart(),
 			};
 		case "this_week": {
-			const dayOfWeek = now.getDay();
 			const toMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
 			return {
-				start: new Date(y, m, d + toMonday, 0, 0, 0, 0),
+				start: dayStart(toMonday),
 				end: endDefault,
 			};
 		}
 		case "last_week": {
-			const dayOfWeek = now.getDay();
 			const toMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
 			return {
-				start: new Date(y, m, d + toMonday - 7, 0, 0, 0, 0),
-				end: new Date(y, m, d + toMonday, 0, 0, 0, 0),
+				start: dayStart(toMonday - 7),
+				end: dayStart(toMonday),
 			};
 		}
 		case "last_7_days":
 			return {
-				start: new Date(y, m, d - 6, 0, 0, 0, 0),
+				start: dayStart(-6),
 				end: endDefault,
 			};
 		case "last_30_days":
 			return {
-				start: new Date(y, m, d - 29, 0, 0, 0, 0),
+				start: dayStart(-29),
 				end: endDefault,
 			};
 		default:
@@ -111,7 +120,10 @@ export function formatDateLocal(date: Date): string {
 /**
  * 格式化日期為 date input 格式（YYYY-MM-DD）
  */
-export function formatDateInput(date: Date): string {
+export function formatDateInput(date: Date, timeZone?: DayRangeTimeZone): string {
+	if (timeZone && Number.isFinite(date.getTime())) {
+		return new Date(date.getTime() + TAIPEI_OFFSET_MS).toISOString().slice(0, 10);
+	}
 	const padZero = (n: number): string => String(n).padStart(2, "0");
 	return `${date.getFullYear()}-${padZero(date.getMonth() + 1)}-${padZero(date.getDate())}`;
 }
@@ -145,7 +157,7 @@ export function formatClockDisplay(date: Date): ClockDisplayParts {
 }
 
 /** YYYY-MM-DD → 本地日曆 00:00（勿接 `T00:00:00Z`，台灣會偏成當天 08:00） */
-export function parseLocalDateInput(ymd: string): Date | null {
+export function parseLocalDateInput(ymd: string, timeZone?: DayRangeTimeZone): Date | null {
 	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || "").trim());
 	if (!m) return null;
 	const y = Number(m[1]);
@@ -153,7 +165,8 @@ export function parseLocalDateInput(ymd: string): Date | null {
 	const d = Number(m[3]);
 	if (!Number.isFinite(y) || !Number.isFinite(mo) || !Number.isFinite(d)) return null;
 	if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
-	return new Date(y, mo - 1, d, 0, 0, 0, 0);
+	const date = calendarMidnight(y, mo - 1, d, timeZone);
+	return timeZone && formatDateInput(date, timeZone) !== m[0] ? null : date;
 }
 
 /**
@@ -163,10 +176,12 @@ export function parseLocalDateInput(ymd: string): Date | null {
 export function localDayRangeFromInclusiveYmd(
 	startYmd: string,
 	endYmd: string,
+	timeZone?: DayRangeTimeZone,
 ): { start: Date; end: Date } | null {
-	const start = parseLocalDateInput(startYmd);
-	const endInclusive = parseLocalDateInput(endYmd);
+	const start = parseLocalDateInput(startYmd, timeZone);
+	const endInclusive = parseLocalDateInput(endYmd, timeZone);
 	if (!start || !endInclusive || endInclusive < start) return null;
+	if (timeZone) return { start, end: new Date(endInclusive.getTime() + DAY_MS) };
 	const end = new Date(endInclusive);
 	end.setDate(end.getDate() + 1);
 	return { start, end };
@@ -180,9 +195,17 @@ export function localDayRangeFromInclusiveYmd(
 export function isoRangeToInclusiveYmd(
 	startIso: string,
 	endIso: string,
+	timeZone?: DayRangeTimeZone,
 ): { startDate: string; endDate: string } {
 	const start = new Date(startIso);
 	const end = new Date(endIso);
+	if (timeZone) {
+		const isMidnight = (end.getTime() + TAIPEI_OFFSET_MS) % DAY_MS === 0;
+		return {
+			startDate: formatDateInput(start, timeZone),
+			endDate: formatDateInput(new Date(end.getTime() - (isMidnight ? 1 : 0)), timeZone),
+		};
+	}
 	const endInclusive = new Date(end);
 	const isLocalMidnight =
 		endInclusive.getHours() === 0 &&
@@ -199,8 +222,12 @@ export function isoRangeToInclusiveYmd(
 }
 
 /** 自訂區間按鈕顯示：YYYY/MM/DD - YYYY/MM/DD（含頭含尾） */
-export function formatInclusiveLocalRangeDisplay(startIso: string, endIso: string): string {
-	const { startDate, endDate } = isoRangeToInclusiveYmd(startIso, endIso);
+export function formatInclusiveLocalRangeDisplay(
+	startIso: string,
+	endIso: string,
+	timeZone?: DayRangeTimeZone,
+): string {
+	const { startDate, endDate } = isoRangeToInclusiveYmd(startIso, endIso, timeZone);
 	return `${startDate.replace(/-/g, "/")} - ${endDate.replace(/-/g, "/")}`;
 }
 

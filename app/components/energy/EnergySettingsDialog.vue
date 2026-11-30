@@ -10,6 +10,9 @@ import {
 } from "~/constants/energyUsageSystems"
 import { buildTaipowerTariff, formatTouWindows } from "~/constants/taipowerTouDefaults"
 import EnergyReferenceBillBreakdown from "~/components/energy/EnergyReferenceBillBreakdown.vue"
+import FilterDropdown from "~/components/common/FilterDropdown.vue"
+
+const ENERGY_ALERT_LOG_RULES_PATH = "/core/alert-log?source=energy&mode=rules"
 
 type MeterKind = "electricity" | "water"
 
@@ -24,9 +27,7 @@ type SensorDeviceRow = {
 const isMeterKind = (value: string | undefined): value is MeterKind =>
 	value === "electricity" || value === "water"
 
-type SettingsSectionKey = "devices" | "tariff" | "pf" | "contract" | "insights"
-
-const ALERT_LOG_ENERGY_PATH = "/core/alert-log?source=energy"
+type SettingsSectionKey = "devices" | "billing" | "contract" | "insights"
 
 const STAGE_META: Record<1 | 2 | 3, { severityLabel: string; severityClass: string }> = {
 	1: { severityLabel: "預警", severityClass: "text-amber-300" },
@@ -36,8 +37,7 @@ const STAGE_META: Record<1 | 2 | 3, { severityLabel: string; severityClass: stri
 
 const NAV_ITEMS: Array<{ key: SettingsSectionKey; label: string }> = [
 	{ key: "devices", label: "表計設備" },
-	{ key: "tariff", label: "電價／水價" },
-	{ key: "pf", label: "功率因數" },
+	{ key: "billing", label: "費用設定" },
 	{ key: "contract", label: "契約與分級告警" },
 	{ key: "insights", label: "營運提示" },
 ]
@@ -59,6 +59,8 @@ const api = useEnergyApi()
 const deviceApi = useDeviceApi()
 const toast = useToast()
 const saving = ref(false)
+const loading = ref(false)
+const loadError = ref<string | null>(null)
 const form = ref<EnergySettingsConfig | null>(null)
 const sensorDevices = ref<SensorDeviceRow[]>([])
 const titleId = "energy-settings-dialog-title"
@@ -73,47 +75,83 @@ const applyTariffPreset = (scheme: EnergyTariffScheme) => {
 	if (!form.value) return
 	form.value.electricity_tariff = {
 		...buildTaipowerTariff(scheme),
-		currency: form.value.electricity_tariff.currency || "TWD",
+		currency: form.value.electricity_tariff?.currency || "TWD",
 	}
 }
 
-const load = async () => {
-	const [settings, devicesRes, modelsRes, summary] = await Promise.all([
-		api.getSettings(),
-		deviceApi.getDevices({ type_code: "sensor", limit: 200 }),
-		deviceApi.getDeviceModels({ type_code: "sensor" }),
-		api.getSummary().catch(() => null),
-	])
-	form.value = structuredClone(settings.config)
-	activeSection.value = "devices"
-	billPreview.value = summary?.monthElectricityCost ?? null
+/** 深拷貝為純物件（form 為 Vue Proxy，structuredClone 會失敗） */
+const cloneConfig = (raw: EnergySettingsConfig): EnergySettingsConfig =>
+	JSON.parse(JSON.stringify(toRaw(raw))) as EnergySettingsConfig
 
-	const meterKindByModel = new Map<number, string | undefined>()
-	for (const m of modelsRes?.device_models || []) {
-		const cfg = m.config as SensorDeviceModelConfig | undefined
-		meterKindByModel.set(m.id, cfg?.meterKind)
+/** 去掉已廢止的 power_factor_adjustment，並確保電價結構可編輯 */
+const sanitizeConfig = (raw: EnergySettingsConfig): EnergySettingsConfig => {
+	const cloned = cloneConfig(raw) as EnergySettingsConfig & {
+		power_factor_adjustment?: unknown
 	}
+	delete cloned.power_factor_adjustment
+	if (!cloned.electricity_tariff?.scheme) {
+		cloned.electricity_tariff = buildTaipowerTariff("three_stage")
+	}
+	if (!cloned.water_tariff || typeof cloned.water_tariff.rate !== "number") {
+		cloned.water_tariff = { rate: Number(cloned.water_tariff?.rate) || 0 }
+	}
+	if (!Array.isArray(cloned.include_device_ids)) cloned.include_device_ids = []
+	if (!Array.isArray(cloned.load_shed_stages)) cloned.load_shed_stages = []
+	return cloned
+}
 
-	sensorDevices.value = (devicesRes?.devices || []).flatMap((d: Device) => {
-		const meterKind = meterKindByModel.get(d.model_id)
-		if (!isMeterKind(meterKind)) return []
-		const cfg = (d.config || { type: "sensor", protocol: "modbus" }) as SensorDeviceConfig
-		const usageSystem = (cfg.energy_usage_system as EnergyUsageSystemKey) || ""
-		return [
-			{
-				id: d.id,
-				name: d.name,
-				meterKind,
-				isElectricityMeter: meterKind === "electricity",
-				usageSystemLabel: usageSystem ? getEnergyUsageSystemLabel(usageSystem) : "未設定",
-			},
-		]
-	})
+const load = async () => {
+	loading.value = true
+	loadError.value = null
+	activeSection.value = "devices"
+	try {
+		const settings = await api.getSettings()
+		form.value = sanitizeConfig(settings.config)
 
-	const meterIds = new Set(sensorDevices.value.map((row) => row.id))
-	form.value.include_device_ids = (form.value.include_device_ids || []).filter((id) =>
-		meterIds.has(id)
-	)
+		const [devicesRes, modelsRes, summary] = await Promise.all([
+			deviceApi.getDevices({ type_code: "sensor", limit: 200 }).catch(() => null),
+			deviceApi.getDeviceModels({ type_code: "sensor" }).catch(() => null),
+			api.getSummary().catch(() => null),
+		])
+		billPreview.value = summary?.monthElectricityCost ?? null
+
+		const meterKindByModel = new Map<number, string | undefined>()
+		for (const m of modelsRes?.device_models || []) {
+			const cfg = m.config as SensorDeviceModelConfig | undefined
+			meterKindByModel.set(m.id, cfg?.meterKind)
+		}
+
+		sensorDevices.value = (devicesRes?.devices || []).flatMap((d: Device) => {
+			const meterKind = meterKindByModel.get(d.model_id)
+			if (!isMeterKind(meterKind)) return []
+			const cfg = (d.config || { type: "sensor", protocol: "modbus" }) as SensorDeviceConfig
+			const usageSystem = (cfg.energy_usage_system as EnergyUsageSystemKey) || ""
+			return [
+				{
+					id: d.id,
+					name: d.name,
+					meterKind,
+					isElectricityMeter: meterKind === "electricity",
+					usageSystemLabel: usageSystem ? getEnergyUsageSystemLabel(usageSystem) : "未設定",
+				},
+			]
+		})
+
+		const meterIds = new Set(sensorDevices.value.map((row) => row.id))
+		if (form.value) {
+			form.value.include_device_ids = (form.value.include_device_ids || []).filter((id) =>
+				meterIds.has(id)
+			)
+		}
+	} catch (err: unknown) {
+		form.value = null
+		sensorDevices.value = []
+		billPreview.value = null
+		loadError.value = err instanceof Error ? err.message : "載入能源設定失敗"
+		toast.error(loadError.value)
+	} finally {
+		loading.value = false
+	}
 }
 
 const toggleDevice = (id: number) => {
@@ -124,9 +162,9 @@ const toggleDevice = (id: number) => {
 	form.value.include_device_ids = Array.from(set)
 }
 
-const handleSchemeChange = (value: string | number) => {
+const handleSchemeChange = (value: string) => {
 	const scheme: EnergyTariffScheme = value === "two_stage" ? "two_stage" : "three_stage"
-	if (form.value?.electricity_tariff.scheme === scheme) return
+	if (form.value?.electricity_tariff?.scheme === scheme) return
 	applyTariffPreset(scheme)
 }
 
@@ -139,7 +177,8 @@ const handleSave = async () => {
 	if (!form.value) return
 	saving.value = true
 	try {
-		await api.updateSettings(form.value as unknown as Record<string, unknown>)
+		const payload = sanitizeConfig(form.value)
+		await api.updateSettings(payload as unknown as Record<string, unknown>)
 		toast.success("能源設定已儲存")
 		emit("saved")
 		handleClose()
@@ -150,7 +189,7 @@ const handleSave = async () => {
 	}
 }
 
-const isThreeStage = computed(() => form.value?.electricity_tariff.scheme !== "two_stage")
+const isThreeStage = computed(() => form.value?.electricity_tariff?.scheme !== "two_stage")
 
 watch(
 	() => props.modelValue,
@@ -302,7 +341,7 @@ watch(
 								</div>
 							</div>
 
-							<div v-show="activeSection === 'tariff'" id="energy-settings-tariff" class="space-y-5">
+							<div v-show="activeSection === 'billing'" id="energy-settings-billing" class="space-y-5">
 								<section class="space-y-3">
 									<div class="flex flex-wrap items-end justify-between gap-3">
 										<label class="form-label min-w-[14rem] flex-1">
@@ -319,12 +358,15 @@ watch(
 										</button>
 									</div>
 									<p class="text-xs text-white/45 2xl:text-sm">
-										夏月 {{ form.electricity_tariff.summer_start }}–{{ form.electricity_tariff.summer_end }}；週六／日全日離峰。參考用，不含基本電費。
+										夏月 {{ form.electricity_tariff.summer_start }}–{{ form.electricity_tariff.summer_end }}；週六／日全日離峰。參考估算、非正式帳單；不含基本電費／需量費。切換二／三段式或費率後，本月參考電費依新費率重估。
 									</p>
 								</section>
 
 								<section class="space-y-3">
 									<h5 class="text-sm font-medium text-white/80 2xl:text-base">參考電價（NT$/kWh）</h5>
+									<p class="text-xs text-white/40 2xl:text-sm">
+										費率可改；時段依方案預設（還原台電可重設）
+									</p>
 									<div class="overflow-x-auto">
 										<table class="w-full min-w-[28rem] border-collapse text-left text-white/85">
 											<thead>
@@ -349,7 +391,14 @@ watch(
 														/>
 													</td>
 													<td class="px-2 py-2">
+														<p
+															v-if="isThreeStage"
+															class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/50 2xl:text-sm"
+														>
+															非夏月無尖峰
+														</p>
 														<input
+															v-else
 															v-model.number="form.electricity_tariff.peak.non_summer_rate"
 															type="number"
 															min="0"
@@ -452,59 +501,26 @@ watch(
 									/>
 								</label>
 
-								<EnergyReferenceBillBreakdown :cost="billPreview" />
-							</div>
-
-							<div v-show="activeSection === 'pf'" class="space-y-4">
-								<p class="text-xs text-white/45 2xl:text-sm">
-									基準 80%；每高／低 1 個百分點，流動電費 ±0.1%；獎勵上限 95%。以納入電表本月平均功率因數（kWh 加權）估算。
-								</p>
-								<label class="flex items-center gap-2 text-white/90">
-									<input
-										v-model="form.power_factor_adjustment.enabled"
-										type="checkbox"
-										class="h-4 w-4 accent-cyan-400"
-									/>
-									<span>啟用功率因數獎懲</span>
-								</label>
-								<div class="grid grid-cols-3 gap-3">
-									<label class="form-label">
-										<span>基準（%）</span>
-										<input
-											v-model.number="form.power_factor_adjustment.baseline_pct"
-											type="number"
-											min="1"
-											max="100"
-											class="form-input"
-											:disabled="!form.power_factor_adjustment.enabled"
-										/>
-									</label>
-									<label class="form-label">
-										<span>每點費率（%）</span>
-										<input
-											v-model.number="form.power_factor_adjustment.rate_per_point_pct"
-											type="number"
-											min="0"
-											step="0.01"
-											class="form-input"
-											:disabled="!form.power_factor_adjustment.enabled"
-										/>
-									</label>
-									<label class="form-label">
-										<span>獎勵上限（%）</span>
-										<input
-											v-model.number="form.power_factor_adjustment.reward_cap_pct"
-											type="number"
-											min="1"
-											max="100"
-											class="form-input"
-											:disabled="!form.power_factor_adjustment.enabled"
-										/>
-									</label>
-								</div>
+								<section class="space-y-3 border-t border-white/10 pt-4">
+									<h5 class="text-sm font-medium text-white/80 2xl:text-base">本月參考電費預覽</h5>
+									<p class="text-xs text-white/40 2xl:text-sm">
+										依目前站級用量與已儲存設定估算；儲存後方完全套用新費率
+									</p>
+									<EnergyReferenceBillBreakdown :cost="billPreview" />
+								</section>
 							</div>
 
 							<div v-show="activeSection === 'contract'" id="energy-settings-contract" class="space-y-4">
+								<p class="text-xs text-white/50 2xl:text-sm">
+									僅告警、不卸載。連動請至
+									<NuxtLink
+										:to="ENERGY_ALERT_LOG_RULES_PATH"
+										class="text-cyan-300 underline-offset-2 hover:underline"
+										@click="handleClose"
+									>
+										警報設定（能源）
+									</NuxtLink>
+								</p>
 								<label class="form-label">
 									<span>契約容量 (kW)</span>
 									<input
@@ -551,16 +567,6 @@ watch(
 										/>
 									</label>
 								</div>
-								<p class="text-sm text-white/60 2xl:text-base">
-									門檻儲存後同步警示規則；DO／Email 連動請至
-									<NuxtLink
-										:to="ALERT_LOG_ENERGY_PATH"
-										class="text-cyan-300 underline-offset-2 hover:underline"
-									>
-										警示紀錄
-									</NuxtLink>
-									。
-								</p>
 							</div>
 
 							<div v-show="activeSection === 'insights'" class="space-y-3">
@@ -655,7 +661,18 @@ watch(
 							</div>
 						</div>
 					</div>
-					<div v-else class="py-8 text-center text-white/60">載入設定中…</div>
+					<div v-else class="space-y-3 py-8 text-center text-white/60">
+						<p>{{ loading ? "載入設定中…" : loadError || "尚無設定資料" }}</p>
+						<button
+							v-if="loadError && !loading"
+							type="button"
+							class="btn-secondary"
+							aria-label="重新載入能源設定"
+							@click="() => void load()"
+						>
+							重試
+						</button>
+					</div>
 
 					<footer class="flex items-center justify-end gap-3 border-t border-white/20 pt-4">
 						<button type="button" class="btn-secondary" @click="handleClose">取消</button>

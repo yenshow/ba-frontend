@@ -58,16 +58,18 @@
 				</div>
 				<div v-if="selectedPreset === 'custom'" class="mt-3 space-y-2 border-t border-white/10 pt-2">
 					<div>
-						<label class="mb-1 block text-xs text-white/70">開始日期</label>
+						<label :for="startInputId" class="mb-1 block text-xs text-white/70">開始日期</label>
 						<input
+							:id="startInputId"
 							v-model="customStartDate"
 							type="date"
 							class="w-full rounded border border-white/20 bg-slate-700 px-2 py-1 text-sm text-white"
 						/>
 					</div>
 					<div>
-						<label class="mb-1 block text-xs text-white/70">結束日期</label>
+						<label :for="endInputId" class="mb-1 block text-xs text-white/70">結束日期</label>
 						<input
+							:id="endInputId"
 							v-model="customEndDate"
 							type="date"
 							class="w-full rounded border border-white/20 bg-slate-700 px-2 py-1 text-sm text-white"
@@ -93,6 +95,7 @@ import {
 	getTimeRangeUTC,
 	isoRangeToInclusiveYmd,
 	localDayRangeFromInclusiveYmd,
+	type DayRangeTimeZone,
 } from "~/utils/dateUtils";
 
 interface TimeRangePreset {
@@ -106,7 +109,8 @@ interface Props {
 		endDate: string;
 		preset: string;
 	};
-	presets: TimeRangePreset[];
+	presets: readonly TimeRangePreset[];
+	timeZone?: DayRangeTimeZone;
 }
 
 const props = defineProps<Props>();
@@ -116,6 +120,8 @@ const emit = defineEmits<{
 }>();
 
 const showDropdown = ref(false);
+const startInputId = useId();
+const endInputId = useId();
 const selectedPreset = ref(props.modelValue.preset || "today");
 const customStartDate = ref("");
 const customEndDate = ref("");
@@ -134,7 +140,11 @@ const displayValue = computed(() => {
 	if (selectedPreset.value !== "custom") {
 		return props.presets.find((p) => p.value === selectedPreset.value)?.label || "選擇時間範圍";
 	}
-	return formatInclusiveLocalRangeDisplay(props.modelValue.startDate, props.modelValue.endDate);
+	return formatInclusiveLocalRangeDisplay(
+		props.modelValue.startDate,
+		props.modelValue.endDate,
+		props.timeZone,
+	);
 });
 
 const syncCustomInputs = () => {
@@ -142,13 +152,14 @@ const syncCustomInputs = () => {
 		const { startDate, endDate } = isoRangeToInclusiveYmd(
 			props.modelValue.startDate,
 			props.modelValue.endDate,
+			props.timeZone,
 		);
 		customStartDate.value = startDate;
 		customEndDate.value = endDate;
 		return;
 	}
 	if (!customStartDate.value || !customEndDate.value) {
-		const today = formatDateInput(new Date());
+		const today = formatDateInput(new Date(), props.timeZone);
 		customStartDate.value = today;
 		customEndDate.value = today;
 	}
@@ -160,7 +171,7 @@ const handleSelectPreset = (preset: string) => {
 		syncCustomInputs();
 		return;
 	}
-	const { start, end } = getTimeRangeUTC(preset);
+	const { start, end } = getTimeRangeUTC(preset, props.timeZone);
 	emit("update:modelValue", {
 		startDate: start.toISOString(),
 		endDate: end.toISOString(),
@@ -170,7 +181,11 @@ const handleSelectPreset = (preset: string) => {
 };
 
 const handleApplyCustomRange = () => {
-	const range = localDayRangeFromInclusiveYmd(customStartDate.value, customEndDate.value);
+	const range = localDayRangeFromInclusiveYmd(
+		customStartDate.value,
+		customEndDate.value,
+		props.timeZone,
+	);
 	if (!range) return;
 	emit("update:modelValue", {
 		startDate: range.start.toISOString(),

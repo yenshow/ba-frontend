@@ -61,6 +61,51 @@ test.describe("水電設施（樓層平面）", () => {
 })
 
 test.describe("能源管理 /utilities/energy", () => {
+	test.use({ timezoneId: "America/Los_Angeles" })
+
+	test("完整報表以台北日界查詢和顯示", async ({ page }) => {
+		await page.route("**/api/energy/usage/aggregated?*", async (route) => {
+			const query = new URL(route.request().url()).searchParams
+			await route.fulfill({
+				json: {
+					success: true,
+					data: {
+						readings: [{
+							timestamp: query.get("startTime"),
+							deltaEnergyKwh: 1,
+						}],
+					},
+				},
+			})
+		})
+		await visitSystemPage(page, {
+			path: "/utilities/energy",
+			title: "能源管理",
+			titleInSystemChrome: false,
+		})
+		const isReport = (url: string) =>
+			new URL(url).pathname === "/api/energy/usage/aggregated"
+		const todayRequest = page.waitForRequest((request) => isReport(request.url()))
+		await page.getByRole("button", { name: "開啟用電完整報表" }).click()
+		const today = new URL((await todayRequest).url()).searchParams
+		expect(today.get("startTime")).toMatch(/T16:00:00\.000Z$/)
+		expect(today.get("endTime")).toMatch(/T16:00:00\.000Z$/)
+		await expect(page.getByRole("cell", { name: /00:00/ })).toBeVisible()
+
+		const picker = page.getByRole("textbox", { name: "選擇時間範圍" })
+		await picker.click()
+		await page.getByRole("button", { name: "自訂", exact: true }).click()
+		await page.getByLabel("開始日期").fill("2026-11-02")
+		await page.getByLabel("結束日期").fill("2026-11-03")
+		const customRequest = page.waitForRequest((request) => isReport(request.url()))
+		await page.getByRole("button", { name: "套用", exact: true }).click()
+		const custom = new URL((await customRequest).url()).searchParams
+		expect(custom.get("startTime")).toBe("2026-11-01T16:00:00.000Z")
+		expect(custom.get("endTime")).toBe("2026-11-03T16:00:00.000Z")
+		await expect(picker).toHaveValue("2026/11/02 - 2026/11/03")
+		await expect(page.getByRole("cell", { name: "2026/11/02" })).toBeVisible()
+	})
+
 	test("載入、KPI、改水價後還原", async ({ page, request }) => {
 		test.setTimeout(90_000)
 		const guards = attachPageGuards(page)
@@ -83,14 +128,8 @@ test.describe("能源管理 /utilities/energy", () => {
 
 			await openDialogByButton(page, "開啟設定", "能源設定")
 
-			const tariffToggle = page.locator("button").filter({ hasText: "電價／水價" }).first()
+			await page.getByRole("button", { name: "選擇 費用設定", exact: true }).click()
 			const rateInput = page.getByLabel(/參考水價/)
-			if (!(await rateInput.isVisible().catch(() => false))) {
-				await expect(async () => {
-					await tariffToggle.click()
-					await expect(rateInput).toBeVisible({ timeout: 1_500 })
-				}).toPass({ timeout: 10_000 })
-			}
 			await expect(rateInput).toBeVisible({ timeout: 10_000 })
 			await fillVueInput(rateInput, String(nextRate))
 			await page.getByRole("button", { name: "儲存", exact: true }).click({ force: true })

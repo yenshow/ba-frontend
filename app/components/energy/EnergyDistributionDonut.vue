@@ -100,12 +100,10 @@ onBeforeUnmount(() => chart?.destroy())
 
 <template>
 	<div :class="fill ? 'flex h-full min-h-0 w-full flex-col justify-center' : undefined">
-		<h3
-			v-if="showTitle"
-			class="mb-4 text-center text-xl font-semibold tracking-[4px] 2xl:text-2xl"
-		>
-			電量使用分佈
-		</h3>
+		<div v-if="showTitle" class="mb-4 text-center">
+			<h3 class="text-xl font-semibold tracking-[4px] 2xl:text-2xl">電量使用分佈</h3>
+			<p class="mt-1 text-xs tracking-wider text-white/40 2xl:text-sm">依用途系統</p>
+		</div>
 		<div
 			class="flex min-w-0 items-center"
 			:class="fill ? 'h-full w-full gap-6 2xl:gap-8' : 'gap-4'"

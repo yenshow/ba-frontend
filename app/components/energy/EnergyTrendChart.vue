@@ -9,6 +9,7 @@ import {
 	type TooltipModel,
 } from "chart.js"
 import type { EnergyTrendPoint } from "~/types/energy"
+import { formatDateInput, TAIPEI_TIME_ZONE } from "~/utils/dateUtils"
 
 Chart.register(...registerables)
 
@@ -16,6 +17,11 @@ const STROKE = "#00FFB5"
 const COMPARE_STROKE = "#A6A6A6"
 const STROKE_RGB = "0, 255, 181"
 const HOUR_TICKS = new Set([0, 4, 8, 12, 16, 20, 24])
+const taipeiHour = new Intl.DateTimeFormat("en-GB", {
+	timeZone: TAIPEI_TIME_ZONE,
+	hour: "2-digit",
+	hourCycle: "h23",
+})
 
 type TipRow = { label: string; value: string; color: string; dashed: boolean }
 type TipState = { show: boolean; left: number; top: number; title: string; rows: TipRow[] }
@@ -100,17 +106,19 @@ const shouldShowDayTick = (index: number, total: number) => {
 	return index % step === 0
 }
 
-const resolveHour = (d: Date, index: number, total: number) =>
-	index === total - 1 && d.getHours() === 0 ? 24 : d.getHours()
+const resolveHour = (d: Date, index: number, total: number) => {
+	const hour = Number(taipeiHour.format(d))
+	return index === total - 1 && hour === 0 ? 24 : hour
+}
 
 const formatAxisLabel = (iso: string, index: number, total: number) => {
 	const d = new Date(iso)
 	if (bucket.value === "month") {
-		return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+		return formatDateInput(d, TAIPEI_TIME_ZONE).slice(0, 7)
 	}
 	if (bucket.value === "day") {
 		if (!shouldShowDayTick(index, total)) return ""
-		return `${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`
+		return formatDateInput(d, TAIPEI_TIME_ZONE).slice(5).replace("-", "/")
 	}
 	const hour = resolveHour(d, index, total)
 	if (!HOUR_TICKS.has(hour) && index !== 0 && index !== total - 1) return ""
@@ -125,9 +133,9 @@ const formatTooltipTitle = (index: number) => {
 		return `${String(resolveHour(d, index, props.series.length)).padStart(2, "0")}:00`
 	}
 	if (bucket.value === "day") {
-		return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
+		return formatDateInput(d, TAIPEI_TIME_ZONE).replaceAll("-", "/")
 	}
-	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+	return formatDateInput(d, TAIPEI_TIME_ZONE).slice(0, 7)
 }
 
 const seriesLabel = (kind: "today" | "compare" | "single") => {

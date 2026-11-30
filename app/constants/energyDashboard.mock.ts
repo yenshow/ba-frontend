@@ -162,16 +162,6 @@ export const MOCK_ENERGY_SUMMARY: EnergyDashboardSummary = {
 				subtotal: 6447.6,
 			},
 		],
-		powerFactor: {
-			enabled: true,
-			avgPercent: 90,
-			baselinePercent: 80,
-			rewardCapPercent: 95,
-			billDeltaPercent: -1,
-			adjustmentAmount: -14.5,
-			sampleDeviceCount: 1,
-			applied: true,
-		},
 	},
 	monthWaterCost: {
 		isReference: true,

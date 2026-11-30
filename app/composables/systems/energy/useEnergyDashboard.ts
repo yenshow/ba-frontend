@@ -26,6 +26,13 @@ export type EnergyTrendState = {
 	compareLabel: string | null
 }
 
+type TrendPayload = {
+	bucketType?: string
+	series?: EnergyTrendPoint[]
+	compareSeries?: EnergyTrendPoint[] | null
+	compareLabel?: string | null
+}
+
 const emptyTrend = (): EnergyTrendState => ({
 	range: "day",
 	bucketType: "hour",
@@ -34,12 +41,7 @@ const emptyTrend = (): EnergyTrendState => ({
 	compareLabel: null,
 })
 
-const trendSig = (payload: {
-	bucketType?: string
-	series?: EnergyTrendPoint[]
-	compareSeries?: EnergyTrendPoint[] | null
-	compareLabel?: string | null
-}) =>
+const trendSig = (payload: TrendPayload) =>
 	JSON.stringify({
 		bucketType: payload.bucketType || "hour",
 		series: payload.series || [],
@@ -50,12 +52,7 @@ const trendSig = (payload: {
 const applyTrendResult = (
 	state: Ref<EnergyTrendState>,
 	range: string,
-	payload: {
-		bucketType?: string
-		series?: EnergyTrendPoint[]
-		compareSeries?: EnergyTrendPoint[] | null
-		compareLabel?: string | null
-	}
+	payload: TrendPayload
 ) => {
 	const next = {
 		range,
@@ -64,7 +61,6 @@ const applyTrendResult = (
 		compareSeries: payload.compareSeries ?? null,
 		compareLabel: payload.compareLabel ?? null,
 	}
-	// 背景刷新數值未變時不換 reference，避免圖表 deep watch
 	if (
 		state.value.range === next.range &&
 		trendSig(state.value) === trendSig(next)
@@ -81,9 +77,7 @@ export const useEnergyDashboard = () => {
 	const summary = ref<EnergyDashboardSummary | null>(null)
 	const energyTrend = ref<EnergyTrendState>(emptyTrend())
 	const waterTrend = ref<EnergyTrendState>(emptyTrend())
-	/** KPI 迷你圖：固定日（小時桶），不受下方趨勢 range 切換影響 */
 	const kpiDaySeries = ref<EnergyTrendPoint[]>([])
-	/** KPI 迷你圖：固定月（日桶），供本月參考電／水費 */
 	const kpiMonthSeries = ref<EnergyTrendPoint[]>([])
 	const distribution = ref<EnergySystemDistributionItem[]>([])
 	const distributionTotalKwh = ref(0)
@@ -92,11 +86,16 @@ export const useEnergyDashboard = () => {
 	const errorMessage = ref<string | null>(null)
 	const hasLoadedOnce = ref(false)
 
-	const applyMockTrends = () => {
-		const elec = buildMockTrendSeries(energyTrend.value.range)
-		const water = buildMockTrendSeries(waterTrend.value.range)
-		applyTrendResult(energyTrend, energyTrend.value.range, elec)
-		applyTrendResult(waterTrend, waterTrend.value.range, water)
+	let refreshSeq = 0
+	const trendSeq = { energy: 0, water: 0 }
+	const pendingTrends = new Map<string, ReturnType<typeof api.getTrends>>()
+
+	const getTrend = (range: string) => {
+		const pending = pendingTrends.get(range)
+		if (pending) return pending
+		const request = api.getTrends(range).finally(() => pendingTrends.delete(range))
+		pendingTrends.set(range, request)
+		return request
 	}
 
 	const applyKpiSparkSeries = (day: EnergyTrendPoint[], month: EnergyTrendPoint[]) => {
@@ -107,13 +106,26 @@ export const useEnergyDashboard = () => {
 	/** silent：背景／WS 刷新不開 loading，避免整頁閃爍 */
 	const refreshAll = async (opts?: { silent?: boolean }) => {
 		const silent = opts?.silent === true || (opts?.silent !== false && hasLoadedOnce.value)
+		const seq = ++refreshSeq
+		const trendVersion = { ...trendSeq }
+		const elecRange = energyTrend.value.range
+		const waterRange = waterTrend.value.range
+		const applyTrends = (electricity: TrendPayload, water: TrendPayload) => {
+			if (trendVersion.energy === trendSeq.energy) {
+				applyTrendResult(energyTrend, elecRange, electricity)
+			}
+			if (trendVersion.water === trendSeq.water) {
+				applyTrendResult(waterTrend, waterRange, water)
+			}
+		}
 		if (!silent) loading.value = true
-		errorMessage.value = null
+		if (!silent) errorMessage.value = null
 		try {
 			if (ENERGY_DASHBOARD_USE_MOCK) {
 				await new Promise((r) => setTimeout(r, 200))
+				if (seq !== refreshSeq) return
 				summary.value = { ...MOCK_ENERGY_SUMMARY }
-				applyMockTrends()
+				applyTrends(buildMockTrendSeries(elecRange), buildMockTrendSeries(waterRange))
 				applyKpiSparkSeries(
 					buildMockTrendSeries("day").series,
 					buildMockTrendSeries("month").series
@@ -123,25 +135,23 @@ export const useEnergyDashboard = () => {
 				ranking.value = [...MOCK_ENERGY_RANKING]
 				return
 			}
-			const [s, elecT, waterT, dayT, monthT, d, r] = await Promise.all([
+
+			const [s, d, r, elecT, waterT, dayT, monthT] = await Promise.all([
 				api.getSummary(),
-				api.getTrends(energyTrend.value.range),
-				api.getTrends(waterTrend.value.range),
-				api.getTrends("day"),
-				api.getTrends("month"),
 				api.getDistribution(),
 				api.getRanking(5),
+				getTrend(elecRange),
+				getTrend(waterRange),
+				getTrend("day"),
+				getTrend("month"),
 			])
+
+			if (seq !== refreshSeq) return
+
 			summary.value = s
-			applyTrendResult(energyTrend, energyTrend.value.range, {
-				bucketType: elecT.bucketType,
-				series: elecT.series,
-			})
-			applyTrendResult(waterTrend, waterTrend.value.range, {
-				bucketType: waterT.bucketType,
-				series: waterT.series,
-			})
+			applyTrends(elecT, waterT)
 			applyKpiSparkSeries(dayT.series || [], monthT.series || [])
+
 			const distItems = d.items || []
 			const distTotal = d.totalEnergyKwh ?? 0
 			if (JSON.stringify(distribution.value) !== JSON.stringify(distItems)) {
@@ -155,28 +165,26 @@ export const useEnergyDashboard = () => {
 				ranking.value = rankItems
 			}
 		} catch (err: unknown) {
+			if (seq !== refreshSeq) return
 			errorMessage.value =
 				err instanceof Error ? err.message : "載入能源儀表板失敗"
 		} finally {
-			loading.value = false
-			hasLoadedOnce.value = true
+			if (seq === refreshSeq) {
+				loading.value = false
+				hasLoadedOnce.value = true
+			}
 		}
 	}
 
 	const loadTrend = async (which: "energy" | "water", range: string) => {
 		const state = which === "energy" ? energyTrend : waterTrend
+		const seq = ++trendSeq[which]
 		state.value = { ...state.value, range }
 		try {
-			if (ENERGY_DASHBOARD_USE_MOCK) {
-				applyTrendResult(state, range, buildMockTrendSeries(range))
-				return
-			}
-			const t = await api.getTrends(range)
-			applyTrendResult(state, range, {
-				bucketType: t.bucketType,
-				series: t.series,
-			})
+			const result = ENERGY_DASHBOARD_USE_MOCK ? buildMockTrendSeries(range) : await getTrend(range)
+			if (seq === trendSeq[which]) applyTrendResult(state, range, result)
 		} catch (err: unknown) {
+			if (seq !== trendSeq[which]) return
 			errorMessage.value =
 				err instanceof Error ? err.message : "載入趨勢失敗"
 		}

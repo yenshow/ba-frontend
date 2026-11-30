@@ -44,7 +44,6 @@ export const useUnresolvedAlertCount = () => {
 			})
 			unresolvedAlertCount.value = result.count || 0
 		} catch (error) {
-			unresolvedAlertCount.value = 0
 			countLogger.warn("載入未解決警報數量失敗", { error })
 		} finally {
 			isLoadingCount.value = false
@@ -82,9 +81,22 @@ export const useUnresolvedAlertCount = () => {
 		}
 	}
 
+	let wasConnectedForCount = false
+
 	const stopWatch = watch(
 		[() => isConnected.value, canSubscribe, monitoringAllowed] as const,
-		syncAlertCountSubscription,
+		([connected]) => {
+			syncAlertCountSubscription()
+			if (
+				monitoringAllowed.value &&
+				Boolean(toValue(canSubscribe)) &&
+				connected &&
+				!wasConnectedForCount
+			) {
+				void loadUnresolvedAlertCount()
+			}
+			wasConnectedForCount = Boolean(connected)
+		},
 		{ immediate: true },
 	)
 

@@ -29,7 +29,7 @@ export const useEnergyMetering = () => {
 			generatedAt.value = res.generatedAt || null
 		} catch (err: unknown) {
 			errorMessage.value =
-				err instanceof Error ? err.message : "載入即時量測失敗"
+				err instanceof Error ? err.message : "載入電表狀態失敗"
 		} finally {
 			loading.value = false
 			hasLoadedOnce.value = true

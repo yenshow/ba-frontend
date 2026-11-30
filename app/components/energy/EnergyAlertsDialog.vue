@@ -2,7 +2,8 @@
 import type { EnergyAlertDisplayItem } from "~/types/energy"
 import EnergyAlertList from "~/components/energy/EnergyAlertList.vue"
 
-const ALERT_LOG_PATH = "/core/alert-log?source=energy"
+const ENERGY_ALERT_LOG_PATH = "/core/alert-log?source=energy"
+const ENERGY_ALERT_LOG_RULES_PATH = "/core/alert-log?source=energy&mode=rules"
 
 const props = defineProps<{
 	modelValue: boolean
@@ -69,17 +70,28 @@ const totalCount = computed(
 					</div>
 
 					<footer
-						v-if="(totalIncidents ?? 0) > 0"
-						class="flex items-center justify-between gap-3 border-t border-white/20 pt-4 text-sm 2xl:text-base"
+						class="flex flex-col gap-3 border-t border-white/20 pt-4 text-sm 2xl:text-base sm:flex-row sm:items-center sm:justify-between"
 					>
-						<p class="text-white/50">需處置項目可於警示紀錄忽視或待恢復結案</p>
-						<NuxtLink
-							:to="ALERT_LOG_PATH"
-							class="shrink-0 text-white/70 transition-colors hover:text-white"
-							@click="handleClose"
-						>
-							前往警示紀錄 >
-						</NuxtLink>
+						<p class="text-white/50">
+							<span v-if="(totalIncidents ?? 0) > 0">需處置項目可於警示紀錄忽視或待恢復結案。</span>
+							契約／表計警報的 DO／Email 連動請至警報設定。
+						</p>
+						<div class="flex shrink-0 flex-wrap items-center gap-3">
+							<NuxtLink
+								:to="ENERGY_ALERT_LOG_RULES_PATH"
+								class="text-cyan-300/90 transition-colors hover:text-cyan-200"
+								@click="handleClose"
+							>
+								設定警報連動
+							</NuxtLink>
+							<NuxtLink
+								:to="ENERGY_ALERT_LOG_PATH"
+								class="text-white/70 transition-colors hover:text-white"
+								@click="handleClose"
+							>
+								前往警示紀錄 >
+							</NuxtLink>
+						</div>
 					</footer>
 				</div>
 			</div>
