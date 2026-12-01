@@ -191,7 +191,6 @@
 			:can-update-zone="canUpdateLocation"
 			:can-delete-zone="canDeleteLocation"
 			:on-save-zone="handleSaveZone"
-			@delete="handleDeleteZone"
 			@saved="handleZonesSaved"
 		/>
 		<RollCallAssignmentDialog
@@ -553,21 +552,6 @@ const loadZones = async () => {
 	zones.value = attachRulesToZones(zoneRes.zones || [], ruleRes.rules || []);
 };
 
-const persistLocationRules = async (
-	savedLocations: RollCallLocation[],
-	draftRulesByIndex: RollCallRuleDraft[][]
-) => {
-	const saved: Awaited<ReturnType<typeof rollCallApi.listRules>>["rules"] = [];
-	for (let i = 0; i < savedLocations.length; i++) {
-		const locId = Number(savedLocations[i]?.id);
-		if (!Number.isFinite(locId) || locId <= 0) continue;
-		const drafts = draftRulesByIndex[i] || [];
-		const res = await rollCallApi.replaceLocationRules(locId, drafts);
-		saved.push(...(res.rules || []));
-	}
-	return saved;
-};
-
 const loadSessionDetail = async (summary: RollCallSessionSummary | null) => {
 	previewAttendance.value = [];
 	if (!summary) {
@@ -666,11 +650,10 @@ const handleAccessMembersUpdated = async () => {
 	showToast("success", `${TOAST.ROLL_CALL_MEMBERS_ALIGNED}（應到 ${expected}）`);
 };
 
-const { handleSaveZone: baseHandleSaveZone, handleDeleteZone: baseHandleDeleteZone } =
+const { handleSaveZone: baseHandleSaveZone } =
 	useZoneManagement<RollCallLocation, RollCallZone>();
 
 const handleSaveZone = async (zone: RollCallZone) => {
-	const draftRulesByIndex = (zone.locations || []).map(loc => loc.rules || []);
 	await baseHandleSaveZone(
 		zone,
 		zones,
@@ -691,26 +674,45 @@ const handleSaveZone = async (zone: RollCallZone) => {
 				...result.zone,
 				id: result.zone.id || item.id
 			} as RollCallZone & { id: string };
-			const savedRules = await persistLocationRules(savedZone.locations || [], draftRulesByIndex);
-			const withRules = attachRulesToZones([savedZone], savedRules)[0];
+			// 依 locationId 合併伺服器規則；缺漏地點保留草稿（勿走 attachRulesToZones，避免塞預設「規則 1」）
+			const rulesByLocation = new Map<number, RollCallRuleDraft[]>();
+			for (const rule of result.rollCall?.rules || []) {
+				const list = rulesByLocation.get(rule.locationId) || [];
+				list.push(ruleToDraft(rule));
+				rulesByLocation.set(rule.locationId, list);
+			}
+			const draftById = new Map(
+				(item.locations || [])
+					.filter(loc => loc.id != null && /^\d+$/.test(String(loc.id)))
+					.map(loc => [String(loc.id), loc.rules] as const)
+			);
+			const withRules: RollCallZone & { id: string } = {
+				...savedZone,
+				locations: (savedZone.locations || []).map((loc, index) => {
+					const locId = Number(loc.id);
+					const fromServer =
+						Number.isFinite(locId) && locId > 0 ? rulesByLocation.get(locId) : undefined;
+					const fromDraft =
+						(loc.id != null ? draftById.get(String(loc.id)) : undefined) ||
+						item.locations?.[index]?.rules;
+					return {
+						...loc,
+						rules: fromServer && fromServer.length > 0 ? fromServer : fromDraft || loc.rules
+					};
+				})
+			};
+			const cleared = Number(result.rollCall?.clearedFutureAssignmentCount) || 0;
+			if (cleared > 0) {
+				showToast("success", TOAST.ROLL_CALL_RULES_CLEARED_ASSIGNMENTS(cleared));
+			}
 			return {
 				merged: result.merged,
 				message: result.message,
-				zone: withRules as RollCallZone & { id: string }
+				zone: withRules
 			};
 		},
 		{ ...ZONE_DIALOG_BATCH_SAVE_OPTIONS }
 	);
-};
-
-const handleDeleteZone = async (zoneId: string) => {
-	await baseHandleDeleteZone(zoneId, zones, locationApi.deleteZone, {
-		systemType: "roll_call",
-		onAfterDelete: async () => {
-			await loadZones();
-			await loadToday();
-		}
-	});
 };
 
 const handleZonesSaved = async () => {

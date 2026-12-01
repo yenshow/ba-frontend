@@ -2,6 +2,14 @@ import type { UnifiedZone, UnifiedLocation, SystemType, LocationSystem, UnifiedL
 import { useApiBase } from "~/composables/core/useApiBase";
 import { buildPathWithQuery } from "~/utils/apiUtils";
 import type { Device } from "~/types/device";
+import type { RollCallZoneWriteMeta } from "~/types/rollCall";
+
+type ZoneMutationResult = {
+	merged: boolean;
+	message: string;
+	zone: UnifiedZone;
+	rollCall?: RollCallZoneWriteMeta;
+};
 
 /** 區域儲存預設逾時（高於 useApiBase 5s；含設備下發的系統需更長） */
 export const ZONE_MUTATION_TIMEOUT_MS: Partial<Record<SystemType, number>> = {
@@ -94,7 +102,7 @@ export const useLocationApi = () => {
 		) => {
 			const params = buildSystemTypeParams(systemType);
 			const path = buildPathWithQuery("/locations/zones", params);
-			return request<{ merged: boolean; message: string; zone: UnifiedZone }>(path, {
+			return request<ZoneMutationResult>(path, {
 				method: "POST",
 				body: JSON.stringify(data),
 				timeout: options?.timeout ?? resolveZoneMutationTimeout(systemType),
@@ -119,7 +127,7 @@ export const useLocationApi = () => {
 		) => {
 			const params = buildSystemTypeParams(systemType);
 			const path = buildPathWithQuery(`/locations/zones/${id}`, params);
-			return request<{ merged: boolean; message: string; zone: UnifiedZone }>(path, {
+			return request<ZoneMutationResult>(path, {
 				method: "PUT",
 				body: JSON.stringify(data),
 				timeout: options?.timeout ?? resolveZoneMutationTimeout(systemType),

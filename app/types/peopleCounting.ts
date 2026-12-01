@@ -42,7 +42,7 @@ export interface PeopleCountingLocation {
 	/** 進出紀錄表格顯示欄位（順序固定，僅控制顯示與否） */
 	logDisplayColumns?: string[]
 	/**
-	 * 主畫面排版：
+	 * 主畫面排版（YSOS）：
 	 * - events_groups：進出紀錄＋人員群組（預設）
 	 * - group_cards：群組篩選＋人員卡片（對齊時段簽到）
 	 */
@@ -134,6 +134,8 @@ export interface PeopleCountingLog {
 	eventLabel?: string
 	/** 驗證方式顯示（僅門禁：人臉/卡片/指紋） */
 	verifyMethod?: string | null
+	/** 口罩：有／無；unknown／缺值為 null（僅門禁 ISAPI） */
+	mask?: string | null
 	/** 人臉比對準確度（0–100，僅人臉辨識模式） */
 	similarity?: number | null
 	employeeId?: string // 工號（用於非名單人員）

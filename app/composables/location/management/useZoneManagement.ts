@@ -209,8 +209,7 @@ export function useZoneManagement<
 			findEarliestZone?: (zones: TZone[]) => TZone | null;
 			getLocationId?: (location: TLocation) => string;
 			reloadZones?: () => void | Promise<void>; // 刪除後重新載入區域資料（用於全區點位圖）
-			// 系統特定的刪除選項（方案一：只刪除該系統的地點）
-			// 系統特定的刪除選項（方案一：只刪除該系統的地點）
+			// 系統特定的刪除選項（只刪除／卸除該系統）
 			systemType?: SystemType; // 系統類型，如果提供則只刪除該系統的地點
 			/** 全區點位圖未篩選：只移除允許清單內的地圖系統 */
 			allowedSystemTypes?: SystemType[];

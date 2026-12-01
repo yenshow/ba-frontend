@@ -441,10 +441,22 @@ export function rollCallLocationToUnified(
 	systemType: SystemType = "roll_call"
 ): UnifiedLocationInput {
 	const hasId = "id" in loc && loc.id
+	const rules = Array.isArray(loc.rules)
+		? loc.rules.map((rule) => ({
+				...(rule.id != null && Number.isFinite(Number(rule.id))
+					? { id: Math.trunc(Number(rule.id)) }
+					: {}),
+				name: String(rule.name ?? "").trim(),
+				windowStart: String(rule.windowStart ?? ""),
+				windowEnd: String(rule.windowEnd ?? ""),
+				enabled: rule.enabled !== false,
+			}))
+		: undefined
 	return {
 		...(hasId && { id: loc.id! }),
 		name: loc.name,
 		...pickSortOrder((loc as { sortOrder?: unknown }).sortOrder),
+		...(rules !== undefined ? { rules } : {}),
 		systems: [
 			{
 				systemType,
@@ -621,6 +633,7 @@ export function mergeFullZoneWithSystemUpdate<TZone extends { name?: string; loc
 					: {}),
 				...(ourUnified.createdAt !== undefined ? { createdAt: ourUnified.createdAt } : {}),
 				...pickSortOrder((ourUnified as { sortOrder?: unknown }).sortOrder),
+				...(ourUnified.rules !== undefined ? { rules: ourUnified.rules } : {}),
 				systems: mergedSystems,
 			}
 		}
@@ -635,13 +648,19 @@ export function mergeFullZoneWithSystemUpdate<TZone extends { name?: string; loc
 			// 過期 persisted id 保留給後端拒絕（勿剝 id，否則會落入同名合併）
 			newLocations.push(locationConverter(sl, systemType))
 		}
-		// 保留 fullZone 原順序，只就地合併；新建地點 append
+		// 保留 fullZone 原順序，只就地合併；新建地點 append。
+		// 草稿已移除且曾含本系統 → systems:[]，儲存時由後端卸除（勿原樣保留導致刪不掉）。
 		result.locations = [
-			...fullLocations.map((fl) =>
-				fl.id != null && updatesByFullId.has(String(fl.id))
-					? updatesByFullId.get(String(fl.id))!
-					: fl
-			),
+			...fullLocations.map((fl) => {
+				if (fl.id != null && updatesByFullId.has(String(fl.id))) {
+					return updatesByFullId.get(String(fl.id))!
+				}
+				const hadSystem = (fl.systems || []).some((s) => s.systemType === systemType)
+				if (hadSystem) {
+					return { ...fl, systems: [] }
+				}
+				return fl
+			}),
 			...newLocations,
 		]
 	}

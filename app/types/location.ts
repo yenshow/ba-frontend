@@ -6,6 +6,8 @@
  * 見 docs/20-architecture/frontend-dual-sync.md §2.1／§2.2。
  */
 
+import type { VehicleAccessOperationMode } from "~/types/vehicleAccess"
+
 /**
  * 系統類型
  */
@@ -247,8 +249,6 @@ export interface PeopleCountingSystemConfig {
 /**
  * 車輛進出系統配置（車道來自 vehiclebiz.lane_info；entry_lane_id／exit_lane_id 對應入口／出口車道）
  */
-export type VehicleAccessOperationMode = "construction_flow" | "parking";
-
 export interface VehicleAccessSystemConfig {
 	dataSource?: "yscp" | "isapi_camera";
 	/** 營運模式：車流統計（營運日）| 停車場（session + 持續在場） */
@@ -335,4 +335,15 @@ export type LocationSystemInput = LocationSystem | Omit<LocationSystem, "id">;
  */
 export type UnifiedLocationInput = Omit<UnifiedLocation, "zoneId" | "systems"> & {
 	systems: LocationSystemInput[];
+	/**
+	 * 時段簽到班別草稿（僅 `locationType=roll_call` 寫入；非 system_config）。
+	 * 未帶此欄＝不改規則；帶非空陣列＝整批取代（空陣列＝驗證錯誤）。
+	 */
+	rules?: Array<{
+		id?: number;
+		name: string;
+		windowStart: string;
+		windowEnd: string;
+		enabled?: boolean;
+	}>;
 };

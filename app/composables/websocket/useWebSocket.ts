@@ -20,6 +20,10 @@ export type WsRefetchBinding = {
 export type DebouncedRefetchOptions = {
 	/** 模組級 gate（與 `useWsModuleGate` 搭配）；未通過時不註冊任何 binding */
 	enabled?: Ref<boolean> | ComputedRef<boolean> | (() => boolean);
+	/** 自本輪第一筆事件起算；到期強制重拉（避免 trailing debounce 飢餓） */
+	maxWaitMs?: number;
+	/** 合併連續事件 payload（預設覆寫為最後一筆） */
+	mergePayload?: (previous: unknown, next: unknown) => unknown;
 };
 
 const wsLogger = logger.createLogger("WebSocket");
@@ -305,13 +309,26 @@ export const setupDebouncedRefetchListeners = (
 	const log = logger.createLogger(logLabel);
 	const { isConnected, on, off } = useWebSocket();
 	let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+	let maxWaitTimer: ReturnType<typeof setTimeout> | null = null;
 	let pendingPayload: unknown;
 	let pendingRefetch = false;
 	const isLoading = ref(false);
+	const maxWaitMs = Math.max(0, Number(options.maxWaitMs) || 0);
 
 	const resolveEnabled = (enabled?: WsRefetchBinding["enabled"]) => {
 		if (!enabled) return true;
 		return typeof enabled === "function" ? enabled() : enabled.value;
+	};
+
+	const clearScheduleTimers = () => {
+		if (debounceTimer) {
+			clearTimeout(debounceTimer);
+			debounceTimer = null;
+		}
+		if (maxWaitTimer) {
+			clearTimeout(maxWaitTimer);
+			maxWaitTimer = null;
+		}
 	};
 
 	const runRefetch = async () => {
@@ -320,6 +337,7 @@ export const setupDebouncedRefetchListeners = (
 			return;
 		}
 
+		clearScheduleTimers();
 		const eventPayload = pendingPayload;
 		pendingPayload = undefined;
 		log.debug("觸發資料重新載入（防抖後）");
@@ -337,12 +355,24 @@ export const setupDebouncedRefetchListeners = (
 	};
 
 	const triggerRefetch = (payload?: unknown) => {
-		if (payload !== undefined) pendingPayload = payload;
+		if (payload !== undefined) {
+			pendingPayload =
+				typeof options.mergePayload === "function"
+					? options.mergePayload(pendingPayload, payload)
+					: payload;
+		}
 		if (debounceTimer) clearTimeout(debounceTimer);
 		debounceTimer = setTimeout(() => {
 			debounceTimer = null;
 			void runRefetch();
 		}, debounceMs);
+
+		if (maxWaitMs > 0 && !maxWaitTimer) {
+			maxWaitTimer = setTimeout(() => {
+				maxWaitTimer = null;
+				void runRefetch();
+			}, maxWaitMs);
+		}
 	};
 
 	const wrappedHandlers = bindings.map((b) => ({
@@ -361,10 +391,7 @@ export const setupDebouncedRefetchListeners = (
 			off(event, fn);
 		}
 		if (!isConnected.value || !resolveEnabled(options.enabled)) {
-			if (debounceTimer) {
-				clearTimeout(debounceTimer);
-				debounceTimer = null;
-			}
+			clearScheduleTimers();
 			return;
 		}
 		for (const { event, fn, enabled } of wrappedHandlers) {
@@ -383,10 +410,7 @@ export const setupDebouncedRefetchListeners = (
 		for (const { event, fn } of wrappedHandlers) {
 			off(event, fn);
 		}
-		if (debounceTimer) {
-			clearTimeout(debounceTimer);
-			debounceTimer = null;
-		}
+		clearScheduleTimers();
 		pendingRefetch = false;
 	};
 };

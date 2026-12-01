@@ -40,6 +40,13 @@ export interface RollCallRule {
 	enabled: boolean
 }
 
+/** 地點 zone 儲存／整批規則寫入副作用摘要 */
+export interface RollCallZoneWriteMeta {
+	rules: RollCallRule[]
+	clearedFutureAssignmentCount: number
+	closedOpenSessionCount: number
+}
+
 export interface RollCallSessionSummary {
 	id: number | null
 	ruleId: number

@@ -1,16 +1,4 @@
-import type { Person } from "~/types/personnel";
-
-export type PersonCardSource = "manual" | "captured" | "virtual";
-
-export type PersonCardFormItem = {
-	cardNo: string;
-	source: PersonCardSource;
-};
-
-export type PersonCardPayload = {
-	cardNo: string;
-	source: PersonCardSource;
-};
+import type { Person, PersonCardSource, PersonCardFormItem, PersonCardPayload } from "~/types/personnel";
 
 export const MAX_PERSON_CARDS = 5;
 

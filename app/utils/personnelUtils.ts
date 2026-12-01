@@ -1,13 +1,13 @@
 import type {
 	Person,
+	PersonCardFormItem,
+	PersonFingerprintFormItem,
 	PersonGroup,
 	SyncLocationCandidate,
 	SyncLocationJobItem,
 	SyncWarning,
 } from "~/types/personnel"
-import type { PersonCardFormItem } from "~/utils/cardFormUtils"
 import { resolveAccessControlCardsFromPerson } from "~/utils/cardFormUtils"
-import type { PersonFingerprintFormItem } from "~/utils/fingerprintFormUtils"
 import { resolveAccessControlFingerprintsFromPerson } from "~/utils/fingerprintFormUtils"
 import { isApiRequestTimeout } from "~/utils/apiError"
 

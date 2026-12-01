@@ -213,7 +213,6 @@
 		device-hint="請先在「設備管理」中建立感測器設備"
 		:on-save-zone="handleSaveZone"
 		@saved="handleZonesSaved"
-		@delete="handleDeleteZone"
 	/>
 	<SimulationFrame v-model="showSimulationFrame" title="環境監控 - 完整報表">
 		<EnvironmentSimulation
@@ -585,7 +584,7 @@ const loadZonesFromAPI = async () => {
 };
 
 // 使用區域管理 composable
-const { handleSaveZone: baseHandleSaveZone, handleDeleteZone: baseHandleDeleteZone } =
+const { handleSaveZone: baseHandleSaveZone } =
 	useZoneManagement<EnvironmentLocation, EnvironmentZone>();
 
 // 處理儲存區域
@@ -625,17 +624,6 @@ const handleSaveZone = async (zone: EnvironmentZone) => {
 };
 
 // 處理刪除區域
-const handleDeleteZone = async (zoneId: string) => {
-	await baseHandleDeleteZone(zoneId, environmentZones, environmentApi.deleteZone, {
-		selectedLocationRef: selectedLocationId,
-		getLocationId,
-		systemType: "environment",
-		onAfterDelete: async () => {
-			await refreshAfterZoneChange();
-		}
-	});
-};
-
 const handleZonesSaved = async () => {
 	await refreshAfterZoneChange();
 };

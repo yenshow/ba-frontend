@@ -107,6 +107,7 @@ export function useSystemLocationApiFactory<
 				merged: response.merged,
 				message: response.message,
 				zone: config.unifiedToSystemZone(response.zone),
+				...(response.rollCall ? { rollCall: response.rollCall } : {}),
 			}
 		},
 
@@ -139,6 +140,7 @@ export function useSystemLocationApiFactory<
 				merged: response.merged,
 				message: response.message,
 				zone: config.unifiedToSystemZone(response.zone),
+				...(response.rollCall ? { rollCall: response.rollCall } : {}),
 			}
 		},
 

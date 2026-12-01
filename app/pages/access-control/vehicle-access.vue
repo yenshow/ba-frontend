@@ -202,7 +202,6 @@
 		:can-delete-zone="canDeleteLocation"
 		:on-save-zone="handleSaveZone"
 		@saved="handleZonesSaved"
-		@delete="handleDeleteZone"
 	/>
 
 	<VehicleGroupDetailDialog
@@ -397,7 +396,7 @@ const simulationTimeRange = ref({ startDate: "", endDate: "", preset: "today" })
 
 const vehicleAccessLocationApi = useVehicleAccessLocationApi();
 const adapter = useZoneSystemAdapter<VehicleAccessZone, VehicleAccessLocation>("vehicle_access");
-const { handleSaveZone: baseHandleSaveZone, handleDeleteZone: baseHandleDeleteZone } =
+const { handleSaveZone: baseHandleSaveZone } =
 	useZoneManagement<VehicleAccessLocation, VehicleAccessZone>();
 
 const selectedLocationIdRef = computed({
@@ -599,17 +598,6 @@ const handleSaveZone = async (zone: VehicleAccessZone) => {
 
 const handleZonesSaved = async () => {
 	await refreshAfterZoneChange(getLocationId);
-};
-
-const handleDeleteZone = async (zoneId: string) => {
-	await baseHandleDeleteZone(zoneId, vehicleAccessZones, vehicleAccessLocationApi.deleteZone, {
-		selectedLocationRef: selectedLocationIdRef,
-		getLocationId: (loc: VehicleAccessLocation) => getLocationId(loc),
-		systemType: "vehicle_access",
-		onAfterDelete: async () => {
-			await refreshAfterZoneChange(getLocationId);
-		}
-	});
 };
 
 let cleanupWebSocket: (() => void) | null = null;

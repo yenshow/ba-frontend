@@ -5,19 +5,10 @@ import type {
 	RollCallReportAttendanceRow,
 	RollCallReportSession,
 	RollCallRule,
-	RollCallRuleDraft,
 	RollCallAttendanceRow,
 	RollCallSessionDetail,
 	RollCallTodayLocation,
 } from "~/types/rollCall"
-
-const draftToPayload = (draft: RollCallRuleDraft) => ({
-	...(draft.id != null ? { id: draft.id } : {}),
-	name: draft.name,
-	windowStart: draft.windowStart,
-	windowEnd: draft.windowEnd,
-	enabled: draft.enabled,
-})
 
 export const useRollCallApi = () => {
 	const { request, requestBlob } = useApiBase()
@@ -35,12 +26,6 @@ export const useRollCallApi = () => {
 		const query = locationId ? `?locationId=${locationId}` : ""
 		return request<{ rules: RollCallRule[] }>(`/roll-call/rules${query}`)
 	}
-
-	const replaceLocationRules = (locationId: number, rules: RollCallRuleDraft[]) =>
-		request<{ rules: RollCallRule[] }>(`/roll-call/locations/${locationId}/rules`, {
-			method: "PUT",
-			body: { rules: rules.map(draftToPayload) },
-		})
 
 	const getSession = (id: number) =>
 		request<{ session: RollCallSessionDetail }>(`/roll-call/sessions/${id}`)
@@ -130,7 +115,6 @@ export const useRollCallApi = () => {
 		getToday,
 		resetLocationStats,
 		listRules,
-		replaceLocationRules,
 		getSession,
 		getExpectedRoster,
 		getHistory,

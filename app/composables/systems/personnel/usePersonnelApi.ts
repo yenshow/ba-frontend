@@ -1,7 +1,6 @@
 import type {
 	PersonGroup,
 	Person,
-	Paged,
 	SyncableLocation,
 	ImportResult,
 	SyncWarning,
@@ -20,6 +19,7 @@ import type {
 	ElevatorCandidateLocation,
 	PersonLocationAccessPatchResult,
 } from "~/types/personnel"
+import type { Paged } from "~/utils/pagingUtils"
 import type { PersonnelProfileSchema } from "~/utils/personnelProfileFields"
 import type { HandleErrorOptions } from "~/composables/core/useErrorHandler"
 import { useApiBase } from "~/composables/core/useApiBase"

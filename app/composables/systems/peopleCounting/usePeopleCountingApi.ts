@@ -20,7 +20,6 @@ import {
 	type UnitPersonnelApiRow,
 } from "~/utils/peopleCountingAdapter"
 import { normalizeLogDisplayColumns } from "~/utils/peopleCountingLogColumns"
-import { normalizeDashboardLayout } from "~/utils/peopleCountingDashboardLayout"
 import { normalizePeopleCountingCameraMode } from "~/utils/peopleCountingCameraMode"
 import { useModuleRegistry } from "~/composables/core/useModuleRegistry"
 import { isPeopleCountingLocationVisible } from "~/utils/peopleCountingDataSource"
@@ -110,7 +109,6 @@ export const usePeopleCountingApi = () => {
 									)
 								: undefined,
 						logDisplayColumns: normalizeLogDisplayColumns(cfg?.logDisplayColumns),
-						dashboardLayout: normalizeDashboardLayout(cfg?.dashboardLayout),
 						statLabels: cfg?.statLabels,
 						entryDeviceIds: cfg?.entryDeviceIds,
 						exitDeviceIds: cfg?.exitDeviceIds,
@@ -259,6 +257,7 @@ export const usePeopleCountingApi = () => {
 		eventType: "entry" | "exit" | "failed"
 		eventLabel?: string | null
 		verifyMethod?: string | null
+		mask?: string | null
 		similarity?: number | null
 		timestamp: string
 		deviceScreenshotUrl: string

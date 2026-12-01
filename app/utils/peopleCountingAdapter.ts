@@ -63,6 +63,7 @@ export const convertApiLogToFrontend = (
 		eventType: "entry" | "exit" | "failed";
 		eventLabel?: string | null;
 		verifyMethod?: string | null;
+		mask?: string | null;
 		similarity?: number | null;
 		timestamp: string;
 		deviceScreenshotUrl: string;
@@ -83,6 +84,10 @@ export const convertApiLogToFrontend = (
 		verifyMethod:
 			log.verifyMethod != null && String(log.verifyMethod).trim() !== ""
 				? String(log.verifyMethod).trim()
+				: undefined,
+		mask:
+			log.mask != null && String(log.mask).trim() !== ""
+				? String(log.mask).trim()
 				: undefined,
 		similarity:
 			log.similarity != null && Number.isFinite(Number(log.similarity))

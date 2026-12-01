@@ -110,6 +110,11 @@
 									formatLogVerifyMethod(log)
 								}}</span>
 							</template>
+							<template v-else-if="col === 'mask'">
+								<span class="people-log-cell text-sm 2xl:text-base">{{
+									formatLogMask(log)
+								}}</span>
+							</template>
 							<template v-else-if="col === 'similarity'">
 								<span class="people-log-cell text-sm 2xl:text-base">{{
 									formatLogSimilarity(log)
@@ -180,6 +185,7 @@ import {
 	buildRecordColumnLabels,
 	formatLogEventLabel,
 	formatLogVerifyMethod,
+	formatLogMask,
 	formatLogSimilarity,
 	formatLogText,
 	getLogEventBadgeClass,

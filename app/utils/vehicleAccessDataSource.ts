@@ -1,4 +1,4 @@
-export type VehicleAccessDataSource = "yscp" | "isapi_camera";
+import type { VehicleAccessDataSource } from "~/types/vehicleAccess";
 
 const isYscpStored = (raw: VehicleAccessDataSource | string | undefined) =>
 	raw !== "isapi_camera";

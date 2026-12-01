@@ -134,13 +134,77 @@
 											:key="day"
 											class="px-1 py-2 text-center font-medium"
 										>
-											<div>{{ day }}</div>
-											<div
-												:key="`${weekStart}-${day}`"
-												class="text-sm font-normal text-white/45 transition-opacity duration-200"
-											>
-												{{ addDaysYmd(weekStart, index).slice(5) }}
+											<div v-if="allowEdit" class="relative w-full">
+												<button
+													type="button"
+													data-roll-call-batch-trigger
+													class="flex w-full flex-col items-center gap-0.5 border px-1 py-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 disabled:cursor-not-allowed disabled:opacity-50"
+													:class="
+														batchMenuDay === day
+															? 'rounded-t-lg border-cyan-300/50 bg-cyan-400/15 text-white'
+															: 'rounded-lg border-white/25 bg-white/5 text-white/85 hover:border-cyan-300/40 hover:bg-white/10'
+													"
+													:disabled="busy || !canEdit || filteredRows.length === 0"
+													:aria-expanded="batchMenuDay === day"
+													:aria-haspopup="true"
+													:aria-label="`一次修改${weekdayLabel(day)}（${addDaysYmd(weekStart, index).slice(5)}）班別`"
+													title="點此一次修改該日班別"
+													@click.stop="handleToggleBatchMenu(day)"
+												>
+													<span class="text-sm font-semibold leading-none">{{ weekdayLabel(day) }}</span>
+													<span
+														:key="`${weekStart}-${day}`"
+														class="inline-flex items-center gap-0.5 text-xs font-normal leading-none text-white/55"
+													>
+														{{ addDaysYmd(weekStart, index).slice(5) }}
+														<svg
+															class="h-2.5 w-2.5 shrink-0 opacity-75"
+															:class="batchMenuDay === day ? 'rotate-180' : ''"
+															viewBox="0 0 12 12"
+															fill="currentColor"
+															aria-hidden="true"
+														>
+															<path d="M2.5 4.25h7L6 8.25 2.5 4.25Z" />
+														</svg>
+													</span>
+												</button>
+												<div
+													v-if="batchMenuDay === day"
+													data-roll-call-batch-menu
+													class="absolute inset-x-0 top-full z-30 overflow-hidden rounded-b-lg border border-t-0 border-cyan-300/50 bg-[#082536] p-0.5 shadow-xl"
+													role="menu"
+													:aria-label="`${weekdayLabel(day)} 班別一次套用`"
+													@click.stop
+												>
+													<button
+														type="button"
+														role="menuitem"
+														class="mb-0.5 block w-full rounded-md px-1 py-1.5 text-center text-sm font-medium hover:brightness-110 last:mb-0"
+														:style="daySelectStyle(null)"
+														@click="handleBatchDayApply(day, null)"
+													>
+														休
+													</button>
+													<button
+														v-for="rule in rules"
+														:key="`batch-${day}-${rule.id}`"
+														type="button"
+														role="menuitem"
+														class="mb-0.5 block w-full truncate rounded-md px-1 py-1.5 text-center text-sm font-medium hover:brightness-110 last:mb-0"
+														:style="daySelectStyle(rule.id)"
+														:title="rule.name"
+														@click="handleBatchDayApply(day, rule.id)"
+													>
+														{{ rule.name }}
+													</button>
+												</div>
 											</div>
+											<template v-else>
+												<div>{{ day }}</div>
+												<div class="text-sm font-normal text-white/45">
+													{{ addDaysYmd(weekStart, index).slice(5) }}
+												</div>
+											</template>
 										</th>
 									</tr>
 								</thead>
@@ -235,17 +299,10 @@
 			</div>
 
 			<footer class="flex flex-wrap items-center justify-between gap-3">
-				<div class="min-w-0 space-y-1 text-sm text-white/55">
-					<p v-if="allowEdit && isDirty" class="font-medium text-amber-200/95" role="status">
-						有未儲存變更（尚未生效）— 請按「儲存本週」後主畫面才依排班篩應到。
-					</p>
-					<p>
-						<template v-if="allowEdit">
-							建議下載 Excel 填寫後匯入；此處可微調單週。畫面預填≠已落庫，須「儲存本週」或匯入後才生效。
-						</template>
-						<template v-else>僅可確認排班（唯讀）；編輯／設休請另授「排班編輯」權限。</template>
-					</p>
-				</div>
+				<p v-if="!allowEdit" class="min-w-0 text-sm text-white/55">
+					僅可確認排班（唯讀）；編輯／設休請另授「排班編輯」權限。
+				</p>
+				<div v-else class="min-w-0" aria-hidden="true" />
 				<div class="flex gap-3">
 					<button type="button" class="btn-secondary" :disabled="busy" @click="handleClose">
 						{{ allowEdit ? "取消" : "關閉" }}
@@ -276,7 +333,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { Person } from "~/types/personnel";
 import type {
 	RollCallAssignmentDayKey,
@@ -300,6 +357,8 @@ import { ALL_PERSON_GROUP_FILTER_ID } from "~/utils/personnelUtils";
 import { shiftColorForRuleId } from "~/utils/rollCallShiftColors";
 
 const DAY_KEYS: RollCallAssignmentDayKey[] = ["一", "二", "三", "四", "五", "六", "日"];
+
+const weekdayLabel = (day: RollCallAssignmentDayKey) => (day === "日" ? "週日" : `週${day}`);
 const PAGE_SIZE = 50;
 const WEEKDAY_OFFSET: Record<string, number> = {
 	Mon: 0,
@@ -421,6 +480,7 @@ const baselineSerialized = ref("");
 const excelInputRef = ref<HTMLInputElement | null>(null);
 const tableScrollRef = ref<HTMLElement | null>(null);
 const pendingDiscardAction = ref<null | (() => void)>(null);
+const batchMenuDay = ref<RollCallAssignmentDayKey | null>(null);
 
 const {
 	groupTree,
@@ -575,11 +635,58 @@ const handleSelectChildGroup = (childId: number) => {
 const handleDayChange = (personId: number, day: RollCallAssignmentDayKey, event: Event) => {
 	const raw = (event.target as HTMLSelectElement).value;
 	const nextRuleId = raw === "" ? null : Number(raw);
+	batchMenuDay.value = null;
 	rows.value = rows.value.map(row => {
 		if (row.personId !== personId) return row;
 		return { ...row, days: { ...row.days, [day]: nextRuleId } };
 	});
 };
+
+const handleToggleBatchMenu = (day: RollCallAssignmentDayKey) => {
+	if (!canEdit.value || filteredRows.value.length === 0) return;
+	batchMenuDay.value = batchMenuDay.value === day ? null : day;
+};
+
+/** 點表頭：一次套用某日班別至目前篩選人員（含跨頁）；不落庫，須再「儲存本週」 */
+const handleBatchDayApply = (day: RollCallAssignmentDayKey, nextRuleId: number | null) => {
+	if (!canEdit.value) return;
+	if (nextRuleId != null && (!Number.isFinite(nextRuleId) || nextRuleId <= 0)) return;
+
+	const targetIds = new Set(filteredRows.value.map(row => row.personId));
+	if (targetIds.size === 0) {
+		batchMenuDay.value = null;
+		return;
+	}
+
+	rows.value = rows.value.map(row => {
+		if (!targetIds.has(row.personId)) return row;
+		return { ...row, days: { ...row.days, [day]: nextRuleId } };
+	});
+	batchMenuDay.value = null;
+};
+
+const handleDocumentPointerDown = (event: Event) => {
+	if (batchMenuDay.value == null) return;
+	const target = event.target;
+	if (!(target instanceof Element)) {
+		batchMenuDay.value = null;
+		return;
+	}
+	if (
+		target.closest("[data-roll-call-batch-menu]") ||
+		target.closest("[data-roll-call-batch-trigger]")
+	) {
+		return;
+	}
+	batchMenuDay.value = null;
+};
+
+onMounted(() => {
+	document.addEventListener("pointerdown", handleDocumentPointerDown, true);
+});
+onBeforeUnmount(() => {
+	document.removeEventListener("pointerdown", handleDocumentPointerDown, true);
+});
 
 /** 本週尚無排班列：缺日＝第一個班別；已有排班：缺日＝休 */
 const buildRowsFromMembers = (
@@ -741,12 +848,18 @@ watch(
 );
 
 watch(page, () => {
+	batchMenuDay.value = null;
 	scrollTableToTop();
+});
+
+watch(busy, isBusy => {
+	if (isBusy) batchMenuDay.value = null;
 });
 
 watch(
 	() => [props.modelValue, props.locationId, weekStart.value] as const,
 	([open]) => {
+		batchMenuDay.value = null;
 		if (open && props.locationId) {
 			scrollTableToTop();
 			void loadData();

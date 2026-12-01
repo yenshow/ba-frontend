@@ -1,4 +1,5 @@
-import type { Person, Paged } from "~/types/personnel"
+import type { Person } from "~/types/personnel"
+import type { Paged } from "~/utils/pagingUtils"
 import type { PersonnelApi } from "~/composables/systems/personnel/usePersonnelApi"
 import {
 	PERSONNEL_API_ERROR_OPTS,

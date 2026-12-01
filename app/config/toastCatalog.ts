@@ -93,6 +93,8 @@ export const TOAST = {
 	PEOPLE_COUNTING_RESET: "已重置人流統計",
 	ROLL_CALL_RESET: "已重置簽到統計",
 	ROLL_CALL_MEMBERS_ALIGNED: "已套用門禁名單並對齊今日應到",
+	ROLL_CALL_RULES_CLEARED_ASSIGNMENTS: (count: number) =>
+		`已清除 ${count} 筆未來排班指派`,
 	STATS_RESET_FAILED: "重置失敗",
 	PARKING_STATS_RESET: "已重置停車場統計",
 

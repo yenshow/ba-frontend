@@ -18,6 +18,9 @@ export const BIT_STORE_FRESHNESS_MS = 2000
 /** 警報基準：alert:count／badge／防抖重拉 */
 export const EVENT_COALESCE_MS = 500
 
+/** 人流／門禁頁：WS 防抖最長等待（避免連續事件永遠不刷新） */
+export const PEOPLE_COUNTING_WS_MAX_WAIT_MS = 2000
+
 /** 操作層防抖（toggle／警報驅動 refresh） */
 export const UI_ACTION_DEBOUNCE_MS = 300
 export const TOGGLE_ROUNDTRIP_DELAY_MS = 450
