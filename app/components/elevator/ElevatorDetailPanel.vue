@@ -104,15 +104,18 @@ import { TOAST } from "~/config/toastCatalog"
 import { computed, ref, watch } from "vue"
 import type {
 	ElevatorDoorControlCommand,
-	ElevatorLiveState,
-	ElevatorLogicalFloor,
 } from "~/types/elevator"
 import ElevatorRuntimePanel from "~/components/elevator/ElevatorRuntimePanel.vue"
 import { useElevatorApi } from "~/composables/systems/elevator/useElevatorApi"
 import { useElevatorRuntime } from "~/composables/systems/elevator/useElevatorRuntime"
 import { useToast } from "~/composables/core/useToast"
 import { resolveFormApiError } from "~/utils/apiError"
-import { sortFloorsForPanel, resolveElevatorCallCommand } from "~/utils/elevatorFloorModel"
+import {
+	sortFloorsForPanel,
+	resolveElevatorCallCommand,
+	type ElevatorLiveState,
+	type ElevatorLogicalFloor,
+} from "~/utils/elevatorFloorModel"
 import {
 	buildElevatorDeviceStatusLabel,
 	buildElevatorStatusAriaLabel,

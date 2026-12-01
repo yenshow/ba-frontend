@@ -61,7 +61,6 @@
 		device-hint="請先在「設備管理」中建立控制器或門禁機／讀卡機"
 		:on-save-zone="handleSaveZone"
 		@saved="handleZonesSaved"
-		@delete="handleDeleteZone"
 	/>
 
 	<SecurityScheduleDialog
@@ -145,7 +144,6 @@ const statusItems = ref<SecurityStatusItem[]>([])
 
 const {
 	handleSaveZone: baseHandleSaveZone,
-	handleDeleteZone: baseHandleDeleteZone,
 	sortZones,
 } = useZoneManagement<SecurityLocation, SecurityZone>()
 
@@ -343,16 +341,6 @@ const handleSaveZone = async (zone: SecurityZone) => {
 		},
 		{ selectedZoneRef: selectedZone, ...ZONE_DIALOG_BATCH_SAVE_OPTIONS }
 	)
-}
-
-const handleDeleteZone = async (zoneId: string) => {
-	await baseHandleDeleteZone(zoneId, securityZones as Ref<(SecurityZone & { id: string })[]>, securityApi.deleteZone, {
-		selectedZoneRef: selectedZone,
-		systemType: "security",
-		onAfterDelete: async () => {
-			await loadZonesFromAPI()
-		},
-	})
 }
 
 const handleZonesSaved = async () => {

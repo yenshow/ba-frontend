@@ -200,7 +200,6 @@
 		:can-delete-zone="canDeleteLocation"
 		:on-save-zone="handleSaveZone"
 		@saved="handleZonesSaved"
-		@delete="handleDeleteZone"
 	/>
 	<PeopleCountingAccessManageDialog
 		v-model="showAccessManageDialog"
@@ -630,7 +629,7 @@ let cleanupWebSocket: (() => void) | null = null
 
 // 使用區域管理 composable
 const peopleCountingLocationApi = usePeopleCountingLocationApi()
-const { handleSaveZone: baseHandleSaveZone, handleDeleteZone: baseHandleDeleteZone } =
+const { handleSaveZone: baseHandleSaveZone } =
 	useZoneManagement<PeopleCountingLocation, PeopleCountingZone>()
 
 // 處理儲存區域
@@ -673,20 +672,6 @@ const handleZonesSaved = async () => {
 }
 
 // 處理刪除區域
-const handleDeleteZone = async (zoneId: string) => {
-	await baseHandleDeleteZone(zoneId, peopleCountingZones, peopleCountingLocationApi.deleteZone, {
-		// 選中狀態管理（與環境品質保持一致）
-		selectedLocationRef: selectedLocationId,
-		getLocationId,
-		// 系統特定的刪除選項
-		systemType: "people_counting",
-		// 刪除後重新載入區域與地點列表（確保 UI 立即反映刪除結果）
-		onAfterDelete: async () => {
-			await refreshAfterZoneChange()
-		},
-	})
-}
-
 // 處理打開地點管理對話框
 const handleOpenLocationDialog = async () => {
 	if (!canManageLocation.value) return
@@ -710,12 +695,17 @@ watch(
 
 // 初始化
 onMounted(async () => {
-	cleanupWebSocket = setupEventListeners(async () => {
-		await loadLocations()
-		if (selectedLocation.value?.locationId != null) {
-			await refreshSelectedLocationLive()
-		}
-	}, 500)
+	cleanupWebSocket = setupEventListeners(async (dirty) => {
+		const selectedId = selectedLocation.value?.locationId ?? null
+		const ids = dirty?.locationIds ?? []
+		const selectedDirty = selectedId != null && ids.includes(selectedId)
+		const needsOverview =
+			!dirty ||
+			dirty.hasUnknownLocation ||
+			ids.some((id) => id !== selectedId)
+		if (selectedDirty) await refreshSelectedLocationLive()
+		if (needsOverview) await loadLocations()
+	})
 
 	try {
 		await refreshAfterZoneChange()

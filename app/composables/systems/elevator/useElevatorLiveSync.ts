@@ -1,5 +1,6 @@
 import { toValue, watch, type MaybeRefOrGetter, type Ref } from "vue"
-import type { ElevatorLocation, ElevatorLiveState } from "~/types/elevator"
+import type { ElevatorLocation } from "~/types/elevator"
+import type { ElevatorLiveState } from "~/utils/elevatorFloorModel"
 import { useAccessGate } from "~/composables/core/useAccessGate"
 import { PERM } from "~/config/permissionCodes"
 import { useWebSocketEventSubscription } from "~/composables/websocket/useWebSocket"

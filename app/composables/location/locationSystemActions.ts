@@ -52,12 +52,12 @@ export const removeLocationFromSystemOrDelete = async (args: {
 	}
 
 	const otherSystems = (fullLocation.systems || []).filter((s) => s.systemType !== systemType)
+	// 系統感知刪除一律 PUT systems:[]（後端 archive 該 type；若無剩餘系統會一併刪地點）。
+	// 勿在「僅剩本系統」時改打 DELETE：地點尚有 location_systems 會 409 CONFLICT。
+	await locationApi.updateLocation(id, { systems: [] }, systemType)
 	if (otherSystems.length === 0) {
-		await locationApi.deleteLocation(id, systemType)
 		return { action: "deleted" }
 	}
-
-	await locationApi.updateLocation(id, { systems: [] }, systemType)
 	return { action: "updated", systems: otherSystems }
 }
 
@@ -130,6 +130,34 @@ export const deleteZoneWithSystemAwareness = async (args: {
 	const isOnlyCurrentSystem =
 		allSystemTypes.size === 1 && allSystemTypes.has(args.systemType)
 
+	// 僅送含目標系統的地點；systems: [] 觸發後端依 locationType 移除該系統。
+	// 若區域只剩本系統，移除後地點／區域會一併清空（勿先 DELETE zone：仍有地點會被擋）。
+	const locationsToStripSystem: UnifiedLocation[] = (fullZone.locations || [])
+		.filter((location) =>
+			(location.systems || []).some((system) => system.systemType === args.systemType),
+		)
+		.map((location) => ({ ...location, systems: [] }) as UnifiedLocation)
+
+	if (locationsToStripSystem.length === 0) {
+		if (isOnlyCurrentSystem) {
+			await locationApi.deleteZone(zoneId)
+			return { action: "deleted-zone" }
+		}
+		return {
+			action: "removed-system-from-zone",
+			remainingLocations: fullZone.locations || [],
+		}
+	}
+
+	await locationApi.updateZone(
+		zoneId,
+		{ locations: locationsToStripSystem },
+		args.systemType,
+	)
+	if (isOnlyCurrentSystem) {
+		return { action: "deleted-zone" }
+	}
+
 	const remainingLocations: UnifiedLocation[] = (fullZone.locations || [])
 		.map((location) => {
 			const filteredSystems = (location.systems || []).filter(
@@ -139,27 +167,5 @@ export const deleteZoneWithSystemAwareness = async (args: {
 			return { ...location, systems: filteredSystems } as UnifiedLocation
 		})
 		.filter((location): location is UnifiedLocation => location !== null)
-
-	if (isOnlyCurrentSystem) {
-		await locationApi.deleteZone(zoneId, args.systemType)
-		return { action: "deleted-zone" }
-	}
-
-	// 僅送含目標系統的地點；systems: [] 觸發後端依 locationType 移除該系統（保留其他系統）
-	const locationsToStripSystem: UnifiedLocation[] = (fullZone.locations || [])
-		.filter((location) =>
-			(location.systems || []).some((system) => system.systemType === args.systemType),
-		)
-		.map((location) => ({ ...location, systems: [] }) as UnifiedLocation)
-
-	if (locationsToStripSystem.length === 0) {
-		return { action: "removed-system-from-zone", remainingLocations }
-	}
-
-	await locationApi.updateZone(
-		zoneId,
-		{ locations: locationsToStripSystem },
-		args.systemType,
-	)
 	return { action: "removed-system-from-zone", remainingLocations }
 }

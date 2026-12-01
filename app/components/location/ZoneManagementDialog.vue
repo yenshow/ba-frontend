@@ -156,17 +156,15 @@ import { useConfirmDialog } from "~/composables/core/useConfirmDialog"
 import { buildUnsavedCloseConfirm } from "~/utils/formDialog"
 import { nextTick, type Component } from "vue"
 import { useToast } from "~/composables/core/useToast"
-import { useErrorHandler } from "~/composables/core/useErrorHandler"
 import {
 	isApiRequestTimeout,
 	joinFormErrors,
 	resolveFormApiError,
 } from "~/utils/apiError"
-import { removeLocationFromSystemOrDelete } from "~/composables/location/locationSystemActions"
+import { deleteZoneWithSystemAwareness } from "~/composables/location/locationSystemActions"
 import {
 	buildDeleteLocationConfirmCopy,
 	buildDeleteZoneConfirmCopy,
-	getLocationDeleteSuccessToast,
 } from "~/utils/confirmCopy"
 import { getLocationUiKey, getZoneUiKey } from "~/utils/locationUiId"
 import { zoneSortOrderValue } from "~/utils/sortOrder"
@@ -191,7 +189,6 @@ interface Props {
 
 interface Emits {
 	(e: "update:modelValue", value: boolean): void
-	(e: "delete", zoneId: string): void
 	(e: "saved"): void
 }
 
@@ -217,7 +214,7 @@ const getZoneId = (zone: TZone): string => {
 
 const {
 	pendingChanges,
-	hasUnsavedChanges,
+	hasUnsavedChanges: hasUnsavedDrafts,
 	clearAllDrafts,
 	commitDraft,
 	deleteDraft,
@@ -225,7 +222,6 @@ const {
 	createSortedZones,
 	buildChangedFieldsList,
 	buildChangeSummary,
-	reconcileDraftWhenPropsLocationsMatch,
 } = useZoneDrafts<TZone, SystemLocationType>()
 const toast = useToast()
 const errorMessage = ref("")
@@ -236,6 +232,12 @@ const treePanelRef = ref<{ clearAllDrafts: () => void; expandZone: (zoneId: stri
 )
 
 const pendingDeleteLocation = ref<{ zoneId: string; locationUiKey: string } | null>(null)
+/** 已確認刪除、待「儲存變更」才打 API 的區域 */
+const pendingDeletedZoneIds = ref<Set<string>>(new Set())
+
+const hasUnsavedChanges = computed(
+	() => hasUnsavedDrafts.value || pendingDeletedZoneIds.value.size > 0,
+)
 
 const { validateSystemZoneForSave } = useLocationValidationPipeline()
 
@@ -249,7 +251,9 @@ const updateZone = (zone: TZone) => {
 }
 
 const mergedZones = computed(() => {
-	return createMergedZones({ originalZones: props.zones, getZoneId })
+	return createMergedZones({ originalZones: props.zones, getZoneId }).filter(
+		(zone) => !pendingDeletedZoneIds.value.has(getZoneId(zone)),
+	)
 })
 
 const sortedZones = computed(() => {
@@ -263,13 +267,11 @@ const sortedZones = computed(() => {
 const confirmDialog = useConfirmDialog()
 const confirmAction = ref<"close" | "delete" | "deleteLocation">("close")
 
-const { handleError } = useErrorHandler()
-
 const showConfirmDialog = confirmDialog.showDialog
 const confirmDialogConfig = confirmDialog.config
 
 const changedFieldsList = computed(() => {
-	return buildChangedFieldsList({
+	const fields = buildChangedFieldsList({
 		originalZones: props.zones,
 		pendingChanges: pendingChanges.value,
 		getZoneId,
@@ -278,19 +280,33 @@ const changedFieldsList = computed(() => {
 		getLocations: (z) => adapter.getLocationsProperty(z),
 		locationLabel: getLocationLabel(),
 	})
+	if (pendingDeletedZoneIds.value.size > 0) {
+		fields.push("刪除區域")
+	}
+	return fields
 })
 
 const changeSummary = computed(() => {
-	return buildChangeSummary({
+	const summary = buildChangeSummary({
 		pendingChanges: pendingChanges.value,
 		changedFields: changedFieldsList.value,
 	})
+	if (summary) return summary
+	const n = pendingDeletedZoneIds.value.size
+	if (n === 1) return "尚未儲存：刪除區域"
+	if (n > 1) return `尚未儲存：刪除 ${n} 個區域`
+	return ""
 })
 
-const handleDiscardDrafts = () => {
+const resetLocalDraftState = () => {
 	clearAllDrafts()
+	pendingDeletedZoneIds.value = new Set()
 	treePanelRef.value?.clearAllDrafts()
 	errorMessage.value = ""
+}
+
+const handleDiscardDrafts = () => {
+	resetLocalDraftState()
 }
 
 const deviceApi = useDeviceApi()
@@ -488,9 +504,7 @@ watch(
 			if (props.systemType === "elevator" || props.systemType === "security") {
 				loadAccessControlDevices()
 			}
-			clearAllDrafts()
-			treePanelRef.value?.clearAllDrafts()
-			errorMessage.value = ""
+			resetLocalDraftState()
 			await nextTick()
 			selectFirstZoneIfNeeded()
 		} else {
@@ -644,10 +658,8 @@ const handleClose = () => {
 }
 
 const closeDialog = () => {
-	clearAllDrafts()
-	treePanelRef.value?.clearAllDrafts()
+	resetLocalDraftState()
 	selectedKey.value = null
-	errorMessage.value = ""
 	emit("update:modelValue", false)
 }
 
@@ -832,7 +844,7 @@ const commitLocalLocationRemoval = (
 	}
 }
 
-const handleConfirmDeleteLocation = async () => {
+const handleConfirmDeleteLocation = () => {
 	if (!pendingDeleteLocation.value) return
 	const { zoneId, locationUiKey } = pendingDeleteLocation.value
 	const zone = sortedZones.value.find((z) => getZoneId(z) === zoneId)
@@ -852,38 +864,7 @@ const handleConfirmDeleteLocation = async () => {
 		return
 	}
 
-	const target = locations[resolvedIndex] as { id?: string | number }
-	const targetId = target?.id != null ? String(target.id) : null
-
-	if (targetId) {
-		try {
-			const result = await removeLocationFromSystemOrDelete({
-				locationId: targetId,
-				systemType: props.systemType,
-			})
-			if (result.action === "no-op") {
-				handleError(new Error("此地點不包含本系統"), "刪除地點失敗")
-				pendingDeleteLocation.value = null
-				return
-			}
-			toast.success(getLocationDeleteSuccessToast(result.action, props.systemType))
-		} catch (error) {
-			handleError(error, "刪除地點失敗")
-			pendingDeleteLocation.value = null
-			return
-		}
-
-		commitLocalLocationRemoval(zone, locations, resolvedIndex)
-		pendingDeleteLocation.value = null
-		emit("saved")
-		reconcileDraftWhenPropsLocationsMatch(zoneId, {
-			originalZones: () => props.zones,
-			getZoneId,
-			getLocations: (z) => adapter.getLocationsProperty(z),
-		})
-		return
-	}
-
+	// 只改草稿；真正卸系統／封存在「儲存變更」時由 zone PUT（省略地點 → systems:[]）執行
 	commitLocalLocationRemoval(zone, locations, resolvedIndex)
 	pendingDeleteLocation.value = null
 	toast.success(TOAST.LOCATION_REMOVED_FROM_LIST)
@@ -1081,7 +1062,7 @@ const flushFocusedFormControlInDialog = async () => {
 }
 
 const saveAllChanges = async () => {
-	if (pendingChanges.value.size === 0 || isSaving.value) return
+	if (!hasUnsavedChanges.value || isSaving.value) return
 
 	await flushFocusedFormControlInDialog()
 
@@ -1104,7 +1085,8 @@ const saveAllChanges = async () => {
 	}
 
 	const zonesToSave = Array.from(pendingChanges.value.entries())
-	const saveCount = zonesToSave.length
+	const zonesToDelete = Array.from(pendingDeletedZoneIds.value)
+	const saveCount = zonesToSave.length + zonesToDelete.length
 
 	isSaving.value = true
 	try {
@@ -1127,14 +1109,33 @@ const saveAllChanges = async () => {
 			}
 		}
 
+		const succeededDeleteIds: string[] = []
+		for (const zoneId of zonesToDelete) {
+			try {
+				await deleteZoneWithSystemAwareness({
+					zoneId,
+					systemType: props.systemType,
+				})
+				succeededDeleteIds.push(zoneId)
+			} catch (reason) {
+				failures.push({ status: "rejected", reason })
+			}
+		}
+
 		for (const zoneId of succeededIds) {
 			deleteDraft(zoneId)
 		}
+		if (succeededDeleteIds.length > 0) {
+			const next = new Set(pendingDeletedZoneIds.value)
+			for (const id of succeededDeleteIds) next.delete(id)
+			pendingDeletedZoneIds.value = next
+		}
 
+		const succeededTotal = succeededIds.length + succeededDeleteIds.length
 		if (failures.length === 0) {
 			toast.success(saveCount === 1 ? TOAST.ZONE_SAVED : TOAST.ZONES_SAVED(saveCount))
 			emit("saved")
-		} else if (succeededIds.length > 0) {
+		} else if (succeededTotal > 0) {
 			toast.warning(TOAST.ZONE_PARTIAL_SAVE_FAILED(failures.length, saveCount))
 			errorMessage.value = resolveFormApiError(
 				failures[0]!.reason,
@@ -1166,10 +1167,20 @@ const handleConfirmDelete = () => {
 	const zoneId = pendingDeleteZoneId.value
 	if (!zoneId) return
 
-	if (!zoneId.startsWith("temp-")) {
-		emit("delete", zoneId)
-	}
 	deleteDraft(zoneId)
+	if (zoneId.startsWith("temp-")) {
+		pendingDeleteZoneId.value = null
+		return
+	}
+
+	const next = new Set(pendingDeletedZoneIds.value)
+	next.add(zoneId)
+	pendingDeletedZoneIds.value = next
+
+	const sel = parseZoneTreeSelectionKey(selectedKey.value)
+	if (sel?.zoneId === zoneId) {
+		selectedKey.value = null
+	}
 	pendingDeleteZoneId.value = null
 }
 </script>

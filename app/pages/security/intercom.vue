@@ -155,7 +155,6 @@
 			device-hint="請先在「設備管理」建立視訊對講室內機（管理中心主機選填）"
 			:on-save-zone="handleSaveZone"
 			@saved="handleZonesSaved"
-			@delete="handleDeleteZone"
 		/>
 	</div>
 </template>
@@ -197,7 +196,7 @@ const {
 } = useLocationModuleRbac(PERM.intercom)
 const { useHasPermission } = useAuth()
 const canRing = useHasPermission(PERM.intercom.ring)
-const { handleSaveZone: baseHandleSaveZone, handleDeleteZone: baseHandleDeleteZone } =
+const { handleSaveZone: baseHandleSaveZone } =
 	useZoneManagement<IntercomLocation, IntercomZone>()
 
 const {
@@ -274,20 +273,6 @@ const handleSaveZone = async (zone: IntercomZone) => {
 			return { merged: result.merged, message: result.message, zone: zoneWithId }
 		},
 		{ ...ZONE_DIALOG_BATCH_SAVE_OPTIONS }
-	)
-}
-
-const handleDeleteZone = async (zoneId: string) => {
-	await baseHandleDeleteZone(
-		zoneId,
-		zones as Ref<(IntercomZone & { id: string })[]>,
-		locationApi.deleteZone,
-		{
-			systemType: "intercom",
-			onAfterDelete: async () => {
-				await handleZonesSaved()
-			},
-		}
 	)
 }
 

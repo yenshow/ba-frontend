@@ -60,7 +60,6 @@
 		device-hint="請先在「設備管理」中建立控制器設備"
 		:on-save-zone="handleSaveZone"
 		@saved="handleZonesSaved"
-		@delete="handleDeleteZone"
 	/>
 </template>
 
@@ -135,7 +134,6 @@ const selectedViewCategory = ref<string>(DEFAULT_DRAINAGE_MONITOR_VIEW_CATEGORY)
 
 const {
 	handleSaveZone: baseHandleSaveZone,
-	handleDeleteZone: baseHandleDeleteZone,
 	sortZones,
 } = useZoneManagement<DrainageLocation, DrainageZone>()
 
@@ -375,21 +373,6 @@ const handleSaveZone = async (zone: DrainageZone) => {
 			return { merged: result.merged, message: result.message, zone: zoneWithId }
 		},
 		{ selectedZoneRef: selectedZone, ...ZONE_DIALOG_BATCH_SAVE_OPTIONS }
-	)
-}
-
-const handleDeleteZone = async (zoneId: string) => {
-	await baseHandleDeleteZone(
-		zoneId,
-		drainageZones as Ref<(DrainageZone & { id: string })[]>,
-		drainageApi.deleteZone,
-		{
-			selectedZoneRef: selectedZone,
-			systemType: "drainage",
-			onAfterDelete: async () => {
-				await loadZonesFromAPI()
-			},
-		}
 	)
 }
 

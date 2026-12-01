@@ -134,6 +134,8 @@ export default defineNuxtConfig({
 	},
 
 	nitro: {
+		// Nitro timing can inject a missing relative helper into standalone server chunks.
+		...(process.env.NODE_ENV === "production" ? { timing: false } : {}),
 		routeRules: {
 			"/api/**": {
 				proxy: "http://127.0.0.1:4000/api/**",

@@ -257,6 +257,7 @@ export const usePeopleCountingApi = () => {
 		eventType: "entry" | "exit" | "failed"
 		eventLabel?: string | null
 		verifyMethod?: string | null
+		mask?: string | null
 		similarity?: number | null
 		timestamp: string
 		deviceScreenshotUrl: string

@@ -12,6 +12,7 @@ export const PEOPLE_COUNTING_LOG_COLUMN_KEYS = [
 	"device_name",
 	"name",
 	"verify_method",
+	"mask",
 	"similarity",
 	"event",
 	"time",
@@ -26,6 +27,7 @@ export const PEOPLE_COUNTING_RECORD_COLUMN_KEYS = [
 	"name",
 	"device_name",
 	"verify_method",
+	"mask",
 	"similarity",
 	"event",
 	"time",
@@ -43,6 +45,7 @@ const LOG_COLUMN_TO_RECORD_KEY: Record<
 	device_name: "device_name",
 	name: "name",
 	verify_method: "verify_method",
+	mask: "mask",
 	similarity: "similarity",
 	event: "event",
 	time: "time",
@@ -54,6 +57,7 @@ export const PEOPLE_COUNTING_LOG_COLUMN_LABELS: Record<PeopleCountingLogColumnKe
 	device_name: "出入口名稱",
 	name: "姓名",
 	verify_method: "方式",
+	mask: "口罩",
 	similarity: "準確度",
 	event: "事件",
 	time: "時間",
@@ -61,7 +65,7 @@ export const PEOPLE_COUNTING_LOG_COLUMN_LABELS: Record<PeopleCountingLogColumnKe
 
 const REQUIRED_LOG_COLUMN_KEYS: PeopleCountingLogColumnKey[] = ["event", "time"]
 
-/** 非人臉模式預設不顯示準確度 */
+/** 非人臉預設不顯示準確度（門禁含口罩） */
 export const DEFAULT_LOG_COLUMNS_WITHOUT_SIMILARITY = PEOPLE_COUNTING_LOG_COLUMN_KEYS.filter(
 	(k): k is PeopleCountingLogColumnKey => k !== "similarity"
 )
@@ -88,6 +92,17 @@ export const DEFAULT_RECORD_COLUMNS_WITHOUT_SIMILARITY = mapLogColumnsToRecordCo
 	...DEFAULT_LOG_COLUMNS_WITHOUT_SIMILARITY,
 ])
 
+/** 人臉預設：含準確度、無口罩（口罩僅門禁） */
+export const DEFAULT_RECORD_COLUMNS_FACE = DEFAULT_RECORD_COLUMNS.filter(
+	(k): k is PeopleCountingRecordColumnKey => k !== "mask"
+)
+
+/** YSCP／攝影機分區預設：無口罩、無準確度 */
+export const DEFAULT_RECORD_COLUMNS_WITHOUT_MASK_AND_SIMILARITY =
+	DEFAULT_RECORD_COLUMNS_WITHOUT_SIMILARITY.filter(
+		(k): k is PeopleCountingRecordColumnKey => k !== "mask"
+	)
+
 export const buildRecordColumnLabels = (
 	unitAsRegion: boolean
 ): Record<PeopleCountingRecordColumnKey, string> => ({
@@ -96,6 +111,7 @@ export const buildRecordColumnLabels = (
 	name: PEOPLE_COUNTING_LOG_COLUMN_LABELS.name,
 	device_name: PEOPLE_COUNTING_LOG_COLUMN_LABELS.device_name,
 	verify_method: PEOPLE_COUNTING_LOG_COLUMN_LABELS.verify_method,
+	mask: PEOPLE_COUNTING_LOG_COLUMN_LABELS.mask,
 	similarity: PEOPLE_COUNTING_LOG_COLUMN_LABELS.similarity,
 	event: PEOPLE_COUNTING_LOG_COLUMN_LABELS.event,
 	time: PEOPLE_COUNTING_LOG_COLUMN_LABELS.time,
@@ -113,6 +129,7 @@ export const resolvePeopleCountingRecordColumns = (options: {
 	const hasCustomDisplay =
 		Array.isArray(options.displayColumns) && options.displayColumns.length > 0
 
+	// 與既有相同：僅攝影機模式套用地點勾選欄位
 	if ((isFace || isCameraRegion) && hasCustomDisplay) {
 		const mapped = mapLogColumnsToRecordColumns(
 			normalizeLogDisplayColumns(options.displayColumns)
@@ -124,8 +141,11 @@ export const resolvePeopleCountingRecordColumns = (options: {
 		return mapped
 	}
 
-	if (isFace) return DEFAULT_RECORD_COLUMNS
-	return DEFAULT_RECORD_COLUMNS_WITHOUT_SIMILARITY
+	if (isFace) return DEFAULT_RECORD_COLUMNS_FACE
+	if (options.dataSource === "access_control") {
+		return DEFAULT_RECORD_COLUMNS_WITHOUT_SIMILARITY
+	}
+	return DEFAULT_RECORD_COLUMNS_WITHOUT_MASK_AND_SIMILARITY
 }
 
 export const normalizeLogDisplayColumns = (
@@ -177,6 +197,12 @@ export const formatLogVerifyMethod = (log: PeopleCountingLog): string => {
 	return v || "—"
 }
 
+/** 口罩：後端已給有／無；缺值空白（不用 —） */
+export const formatLogMask = (log: PeopleCountingLog): string => {
+	const v = log.mask?.trim()
+	return v === "有" || v === "無" ? v : ""
+}
+
 export const formatLogSimilarity = (log: PeopleCountingLog): string => {
 	const s = log.similarity
 	if (s == null || !Number.isFinite(Number(s))) return "—"
@@ -218,6 +244,9 @@ export const buildLogDetailRow = (
 				break
 			case "verify_method":
 				row[PEOPLE_COUNTING_LOG_COLUMN_LABELS.verify_method] = formatLogVerifyMethod(log)
+				break
+			case "mask":
+				row[PEOPLE_COUNTING_LOG_COLUMN_LABELS.mask] = formatLogMask(log)
 				break
 			case "similarity":
 				row[PEOPLE_COUNTING_LOG_COLUMN_LABELS.similarity] = formatLogSimilarity(log)

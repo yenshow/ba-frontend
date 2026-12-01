@@ -61,7 +61,6 @@
 		device-hint="請先在「設備管理」中建立控制器設備"
 		:on-save-zone="handleSaveZone"
 		@saved="handleZonesSaved"
-		@delete="handleDeleteZone"
 	/>
 </template>
 
@@ -129,7 +128,7 @@ const showZoneManagementDialog = ref(false)
 
 const statusItems = ref<AirCirculationStatusItem[]>([])
 
-const { handleSaveZone: baseHandleSaveZone, handleDeleteZone: baseHandleDeleteZone, sortZones } =
+const { handleSaveZone: baseHandleSaveZone, sortZones } =
 	useZoneManagement<AirCirculationLocation, AirCirculationZone>()
 
 const selectedViewCategory = ref<string>(DEFAULT_AIR_CIRCULATION_MONITOR_VIEW_CATEGORY)
@@ -376,21 +375,6 @@ const handleSaveZone = async (zone: AirCirculationZone) => {
 			return { merged: result.merged, message: result.message, zone: zoneWithId }
 		},
 		{ selectedZoneRef: selectedZone, ...ZONE_DIALOG_BATCH_SAVE_OPTIONS }
-	)
-}
-
-const handleDeleteZone = async (zoneId: string) => {
-	await baseHandleDeleteZone(
-		zoneId,
-		airCirculationZones as Ref<(AirCirculationZone & { id: string })[]>,
-		airApi.deleteZone,
-		{
-			selectedZoneRef: selectedZone,
-			systemType: "air_circulation",
-			onAfterDelete: async () => {
-				await loadZonesFromAPI()
-			},
-		}
 	)
 }
 

@@ -2,6 +2,7 @@
  * 統一地點管理類型定義（多系統架構）
  */
 
+import type { VehicleAccessOperationMode } from "~/types/vehicleAccess"
 import type {
 	ElevatorDeviceRole,
 	ElevatorLogicalFloor,
@@ -265,8 +266,6 @@ export interface PeopleCountingSystemConfig {
 /**
  * 車輛進出系統配置（車道來自 vehiclebiz.lane_info；entry_lane_id／exit_lane_id 對應入口／出口車道）
  */
-export type VehicleAccessOperationMode = "construction_flow" | "parking";
-
 export interface VehicleAccessSystemConfig {
 	dataSource?: "yscp" | "isapi_camera";
 	/** 營運模式：車流統計（營運日）| 停車場（session + 持續在場） */

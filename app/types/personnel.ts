@@ -1,8 +1,6 @@
 import type { Ref, ComputedRef } from "vue"
 import type { Device } from "~/types/device"
 
-export type { Paged } from "~/utils/pagingUtils"
-
 /** 人員群組 */
 export interface PersonGroup {
 	id: number;

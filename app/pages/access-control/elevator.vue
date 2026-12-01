@@ -171,7 +171,6 @@
 		device-hint="請先在設備管理建立 YS-K2210 等梯控設備"
 		:on-save-zone="handleSaveZone"
 		@saved="handleZonesSaved"
-		@delete="handleDeleteZone"
 	/>
 
 	<ElevatorFloorManageDialog
@@ -201,7 +200,6 @@ import type {
 	ElevatorZone,
 	ElevatorLocation,
 	ElevatorLog,
-	ElevatorLiveState,
 } from "~/types/elevator"
 import type {
 	MonitoringDeviceStatusBatchEvent,
@@ -244,7 +242,7 @@ import {
 } from "~/utils/sortOrder"
 import { PERM } from "~/config/permissionCodes"
 import { useElevatorLiveSync } from "~/composables/systems/elevator/useElevatorLiveSync"
-import { collectElevatorMonitoringDeviceIds } from "~/utils/elevatorFloorModel"
+import { collectElevatorMonitoringDeviceIds, type ElevatorLiveState } from "~/utils/elevatorFloorModel"
 import { isElevatorPanelConnected } from "~/utils/elevatorDisplayUtils"
 
 const {
@@ -469,7 +467,7 @@ const handleOpenSimulation = async () => {
 }
 
 const elevatorLocationApi = useElevatorLocationApi()
-const { handleSaveZone: baseHandleSaveZone, handleDeleteZone: baseHandleDeleteZone } =
+const { handleSaveZone: baseHandleSaveZone } =
 	useZoneManagement<ElevatorLocation, ElevatorZone>()
 
 const handleSaveZone = async (zone: ElevatorZone) => {
@@ -503,29 +501,6 @@ const handleSaveZone = async (zone: ElevatorZone) => {
 const handleZonesSaved = async () => {
 	await loadZones()
 	await loadLocations()
-}
-
-const handleDeleteZone = async (zoneId: string) => {
-	await baseHandleDeleteZone(zoneId, elevatorZones, elevatorLocationApi.deleteZone, {
-		systemType: "elevator",
-		selectedLocationRef: elevatorSelectedLocationKey,
-		getLocationId: (loc) =>
-			String(
-				(loc as { id?: string; locationId?: number }).id ??
-					(loc as { locationId?: number }).locationId ??
-					""
-			),
-		onAfterDelete: async () => {
-			await loadZones()
-			await loadLocations()
-			const nextId = Number(elevatorSelectedLocationKey.value)
-			if (Number.isFinite(nextId) && nextId > 0) {
-				await loadLocationDetail(nextId)
-			} else {
-				selectedLocation.value = null
-			}
-		},
-	})
 }
 
 let cleanupWs: (() => void) | null = null

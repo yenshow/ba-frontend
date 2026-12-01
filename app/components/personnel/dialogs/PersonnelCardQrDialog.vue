@@ -85,7 +85,7 @@
 
 <script setup lang="ts">
 import PersonnelFormItemTabs from "~/components/personnel/PersonnelFormItemTabs.vue"
-import type { PersonCardFormItem } from "~/utils/cardFormUtils"
+import type { PersonCardFormItem } from "~/types/personnel"
 import {
 	buildCardQrDataUrl,
 	buildCardQrFileName,

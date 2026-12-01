@@ -2,9 +2,6 @@
  * 環境監測系統類型定義
  */
 
-// 從 device.ts 導入類型定義，避免重複
-import type { SensorParameterModbusConfig, SensorParameterDefinition } from "~/types/device";
-
 /**
  * 感測器參數類型
  */
@@ -18,9 +15,6 @@ export type SensorParameterType =
 	| "co2"
 	| "noise"
 	| "wind";
-
-// 重新導出類型，方便其他文件使用
-export type { SensorParameterModbusConfig, SensorParameterDefinition };
 
 /**
  * 感測器參數（用於地點配置，只需指定類型和啟用狀態）

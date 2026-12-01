@@ -63,7 +63,6 @@
 		device-hint="請先在「設備管理」中建立控制器設備"
 		:on-save-zone="handleSaveZone"
 		@saved="handleZonesSaved"
-		@delete="handleDeleteZone"
 	/>
 	<HvacScheduleDialog
 		v-model="showScheduleDialog"
@@ -208,7 +207,6 @@ const findLocationInCurrentZoneByUiKey = (locationId: string) => {
 
 const {
 	handleSaveZone: baseHandleSaveZone,
-	handleDeleteZone: baseHandleDeleteZone,
 	sortZones,
 } = useZoneManagement<HvacLocation, HvacZone>()
 
@@ -323,16 +321,6 @@ const handleZonesSaved = async () => {
 	await loadZonesFromAPI()
 	await preloadDeviceInfos()
 	await loadAllLocationStatuses()
-}
-
-const handleDeleteZone = async (zoneId: string) => {
-	await baseHandleDeleteZone(zoneId, hvacZones as any, hvacApi.deleteZone, {
-		selectedZoneRef: selectedZone,
-		systemType: "hvac" as any,
-		onAfterDelete: async () => {
-			await loadZonesFromAPI()
-		},
-	})
 }
 
 const handleOpenZoneDialog = async () => {

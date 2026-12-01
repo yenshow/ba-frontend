@@ -1,7 +1,6 @@
 import type {
 	ElevatorLocation,
 	ElevatorZone,
-	ElevatorLiveState,
 	ElevatorCallCommand,
 	ElevatorDoorControlCommand,
 	ElevatorFloorAccessResponse,
@@ -11,7 +10,7 @@ import type {
 import { useApiBase } from "~/composables/core/useApiBase"
 import { useElevatorLocationApi } from "~/composables/location/api/useElevatorLocationApi"
 import { buildPathWithQuery } from "~/utils/apiUtils"
-import type { ElevatorDeviceRole } from "~/utils/elevatorFloorModel"
+import type { ElevatorDeviceRole, ElevatorLiveState } from "~/utils/elevatorFloorModel"
 
 type ElevatorSiteListItem = {
 	id: number

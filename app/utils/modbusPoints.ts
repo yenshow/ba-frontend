@@ -7,14 +7,14 @@ import { normalizeOptionalDeviceId } from "~/utils/deviceIdUtils"
  * - 兼容現有 `modbus` config 可能出現的欄位命名（points/diAddress/doAddress/addresses...）
  */
 
-export type ModbusRegisterType = "coil" | "discrete" | "holding" | "input"
+export type ModbusPointRegisterType = "coil" | "discrete" | "holding" | "input"
 
 export type ModbusPointKind = "DI" | "DO"
 
 /** 表單顯示用 DI／DO，對應 Modbus discrete／coil */
 export type DiDo = "DI" | "DO"
 
-export const mapDiDoToRegisterType = (t: DiDo): ModbusRegisterType =>
+export const mapDiDoToRegisterType = (t: DiDo): ModbusPointRegisterType =>
 	t === "DO" ? "coil" : "discrete"
 
 export const registerTypeToDiDo = (def: { registerType?: unknown } | undefined): DiDo => {

@@ -255,11 +255,10 @@ import ConfirmDialog from "~/components/common/ConfirmDialog.vue"
 import { useConfirmDialog } from "~/composables/core/useConfirmDialog"
 import PersonnelPersonDialog from "~/components/personnel/dialogs/PersonnelPersonDialog.vue"
 import PersonnelCardQrDialog from "~/components/personnel/dialogs/PersonnelCardQrDialog.vue"
-import type { PersonnelPersonDialogState, Person } from "~/types/personnel"
+import type { PersonnelPersonDialogState, Person, PersonCardFormItem } from "~/types/personnel"
 import PersonnelAccessDataIndicators, {
 	type PersonnelAccessDataTabKey,
 } from "~/components/personnel/PersonnelAccessDataIndicators.vue"
-import type { PersonCardFormItem } from "~/utils/cardFormUtils"
 import { resolveAccessControlCardsFromPerson, personHasAnyAccessCard } from "~/utils/cardFormUtils"
 import { usePersonnelGroupTree } from "~/composables/systems/personnel/usePersonnelGroupTree"
 import {

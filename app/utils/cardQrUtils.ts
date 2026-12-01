@@ -1,5 +1,5 @@
 import QRCode from "qrcode"
-import type { PersonCardSource } from "~/utils/cardFormUtils"
+import type { PersonCardSource } from "~/types/personnel"
 
 export const personCardSourceLabel = (source: PersonCardSource): string =>
 	source === "virtual" ? "虛擬卡" : "普通卡片"

@@ -59,7 +59,6 @@
 		device-hint="請先在「設備管理」中建立控制器設備"
 		:on-save-zone="handleSaveZone"
 		@saved="handleZonesSaved"
-		@delete="handleDeleteZone"
 	/>
 	<LightingScheduleDialog
 		v-model="showScheduleDialog"
@@ -191,7 +190,6 @@ const getLocationStatusType = (id: string) => locationStatuses.value[id]?.status
 
 const {
 	handleSaveZone: baseHandleSaveZone,
-	handleDeleteZone: baseHandleDeleteZone,
 	sortZones,
 } = useZoneManagement<LightingLocation, LightingZone>()
 
@@ -351,21 +349,6 @@ const handleZonesSaved = async () => {
 	await loadZonesFromAPI()
 	await preloadDeviceInfos()
 	await loadAllLocationStatuses()
-}
-
-const handleDeleteZone = async (zoneId: string) => {
-	await baseHandleDeleteZone(
-		zoneId,
-		lightingZones as Ref<(LightingZone & { id: string })[]>,
-		lightingApi.deleteZone,
-		{
-			selectedZoneRef: selectedZone,
-			systemType: "lighting",
-			onAfterDelete: async () => {
-				await loadZonesFromAPI()
-			},
-		}
-	)
 }
 
 onMounted(async () => {

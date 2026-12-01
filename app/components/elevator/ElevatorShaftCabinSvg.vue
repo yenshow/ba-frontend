@@ -180,7 +180,7 @@
 
 <script setup lang="ts">
 import { computed, useId } from "vue"
-import type { ElevatorLogicalFloor } from "~/types/elevator"
+import type { ElevatorLogicalFloor } from "~/utils/elevatorFloorModel"
 
 const SHAFT = { x: 32, y: 28, w: 68, h: 210 } as const
 const CABIN_H = 48

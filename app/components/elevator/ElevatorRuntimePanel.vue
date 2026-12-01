@@ -71,7 +71,8 @@
 
 <script setup lang="ts">
 import { computed } from "vue"
-import type { ElevatorDirection, ElevatorLogicalFloor } from "~/types/elevator"
+import type { ElevatorDirection } from "~/types/elevator"
+import type { ElevatorLogicalFloor } from "~/utils/elevatorFloorModel"
 import ElevatorFloorRollDisplay from "~/components/elevator/ElevatorFloorRollDisplay.vue"
 import ElevatorDirectionArrows from "~/components/elevator/ElevatorDirectionArrows.vue"
 import ElevatorShaftCabinSvg from "~/components/elevator/ElevatorShaftCabinSvg.vue"

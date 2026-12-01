@@ -203,6 +203,7 @@ const API_ERROR_USER_MESSAGES: Record<string, string> = {
 	USER_FORBIDDEN_DELETE_ADMIN: "無法刪除管理員帳號",
 	DEVICE_MODEL_MANAGEMENT_LOCKED: "產品環境的設備型號由系統管理，無法修改",
 	LOCATION_ZONE_DELETE_FORBIDDEN: "此區域尚有地點，無法刪除",
+	ROLL_CALL_RULES_WRITE_CONFLICT: "時段規則寫入衝突，請稍後再儲存一次",
 }
 
 const API_ERROR_PREFIX_MESSAGES: ReadonlyArray<{ prefix: string; message: string }> = [

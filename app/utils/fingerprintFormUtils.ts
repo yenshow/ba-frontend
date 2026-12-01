@@ -1,16 +1,4 @@
-import type { Person } from "~/types/personnel";
-
-export type PersonFingerprintSource = "manual" | "captured";
-
-export type PersonFingerprintFormItem = {
-	fingerData: string;
-	source: PersonFingerprintSource;
-};
-
-export type PersonFingerprintPayload = {
-	fingerData: string;
-	source: PersonFingerprintSource;
-};
+import type { Person, PersonFingerprintSource, PersonFingerprintFormItem, PersonFingerprintPayload } from "~/types/personnel";
 
 export const MAX_PERSON_FINGERPRINTS = 5;
 

@@ -58,7 +58,6 @@
 		device-hint="請先在「設備管理」中建立控制器設備"
 		:on-save-zone="handleSaveZone"
 		@saved="handleZonesSaved"
-		@delete="handleDeleteZone"
 	/>
 </template>
 
@@ -121,7 +120,6 @@ const statusItems = ref<SmokeAlarmStatusItem[]>([])
 
 const {
 	handleSaveZone: baseHandleSaveZone,
-	handleDeleteZone: baseHandleDeleteZone,
 	sortZones,
 } = useZoneManagement<SmokeAlarmLocation, SmokeAlarmZone>()
 
@@ -317,16 +315,6 @@ const handleSaveZone = async (zone: SmokeAlarmZone) => {
 		},
 		{ selectedZoneRef: selectedZone, ...ZONE_DIALOG_BATCH_SAVE_OPTIONS }
 	)
-}
-
-const handleDeleteZone = async (zoneId: string) => {
-	await baseHandleDeleteZone(zoneId, smokeZones as Ref<(SmokeAlarmZone & { id: string })[]>, smokeApi.deleteZone, {
-		selectedZoneRef: selectedZone,
-		systemType: "smoke_alarm",
-		onAfterDelete: async () => {
-			await loadZonesFromAPI()
-		},
-	})
 }
 
 const handleZonesSaved = async () => {

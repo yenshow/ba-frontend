@@ -9,8 +9,6 @@ import type {
 	ElevatorPanelConfig,
 } from "~/utils/elevatorFloorModel"
 
-export type { ElevatorLiveState, ElevatorLogicalFloor, ElevatorPanelConfig }
-
 export interface ElevatorLocation {
 	id?: string
 	sortOrder?: number

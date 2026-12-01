@@ -55,7 +55,6 @@
 		device-hint="請先在「設備管理」中建立控制器設備"
 		:on-save-zone="handleSaveZone"
 		@saved="handleZonesSaved"
-		@delete="handleDeleteZone"
 	/>
 </template>
 
@@ -122,7 +121,6 @@ const statusItems = ref<EmergencyRescueStatusItem[]>([])
 
 const {
 	handleSaveZone: baseHandleSaveZone,
-	handleDeleteZone: baseHandleDeleteZone,
 	sortZones,
 } = useZoneManagement<EmergencyRescueLocation, EmergencyRescueZone>()
 
@@ -333,21 +331,6 @@ const handleSaveZone = async (zone: EmergencyRescueZone) => {
 			return { merged: result.merged, message: result.message, zone: zoneWithId }
 		},
 		{ selectedZoneRef: selectedZone, ...ZONE_DIALOG_BATCH_SAVE_OPTIONS }
-	)
-}
-
-const handleDeleteZone = async (zoneId: string) => {
-	await baseHandleDeleteZone(
-		zoneId,
-		erZones as Ref<(EmergencyRescueZone & { id: string })[]>,
-		erApi.deleteZone,
-		{
-			selectedZoneRef: selectedZone,
-			systemType: "emergency_rescue",
-			onAfterDelete: async () => {
-				await loadZonesFromAPI()
-			},
-		}
 	)
 }
 

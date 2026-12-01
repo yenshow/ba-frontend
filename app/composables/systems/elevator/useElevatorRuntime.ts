@@ -5,12 +5,14 @@ import {
 	toValue,
 	type MaybeRefOrGetter,
 } from "vue"
-import type { ElevatorDirection, ElevatorLiveState, ElevatorLogicalFloor } from "~/types/elevator"
+import type { ElevatorDirection } from "~/types/elevator"
 import { formatElevatorLiveFloorText } from "~/utils/elevatorDisplayUtils"
 import {
 	buildRankStepPath,
 	floorSnapshotFromRank,
 	type ElevatorFloorSnapshot,
+	type ElevatorLiveState,
+	type ElevatorLogicalFloor,
 } from "~/utils/elevatorFloorModel"
 import { ELEVATOR_FLOOR_STEP_MS } from "~/utils/realtimeTiming"
 

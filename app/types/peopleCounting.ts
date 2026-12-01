@@ -128,6 +128,8 @@ export interface PeopleCountingLog {
 	eventLabel?: string
 	/** 驗證方式顯示（僅門禁：人臉/卡片/指紋） */
 	verifyMethod?: string | null
+	/** 口罩：有／無；unknown／缺值為 null（僅門禁 ISAPI） */
+	mask?: string | null
 	/** 人臉比對準確度（0–100，僅人臉辨識模式） */
 	similarity?: number | null
 	employeeId?: string // 工號（用於非名單人員）

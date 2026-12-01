@@ -30,6 +30,10 @@ import {
 	capEntryExitDashboardLogsTotal,
 	maxEntryExitDashboardLogsOffset,
 } from "~/utils/entryExitTimeRange"
+import {
+	EVENT_COALESCE_MS,
+	PEOPLE_COUNTING_WS_MAX_WAIT_MS,
+} from "~/utils/realtimeTiming"
 
 const stateLogger = logger.createLogger("PeopleCounting State")
 
@@ -38,6 +42,41 @@ const ACCESS_CONTROL_EVENT = "people-counting:access-control:event"
 const ISAPI_CAMERA_EVENT = "people-counting:isapi-camera:event"
 const ISAPI_FACE_CONTRAST_EVENT = "people-counting:isapi-camera:face-contrast"
 const STATS_RESET_EVENT = "people-counting:stats-reset"
+
+export type PeopleCountingWsDirty = {
+	locationIds: number[]
+	hasUnknownLocation: boolean
+}
+
+const extractWsLocationId = (payload: unknown): number | null => {
+	if (!payload || typeof payload !== "object") return null
+	const raw = (payload as { locationId?: unknown }).locationId
+	if (raw == null || !Number.isFinite(Number(raw))) return null
+	const id = Math.trunc(Number(raw))
+	return id > 0 ? id : null
+}
+
+const mergePeopleCountingWsDirty = (
+	previous: unknown,
+	next: unknown
+): PeopleCountingWsDirty => {
+	const prev =
+		previous &&
+		typeof previous === "object" &&
+		Array.isArray((previous as PeopleCountingWsDirty).locationIds)
+			? (previous as PeopleCountingWsDirty)
+			: { locationIds: [] as number[], hasUnknownLocation: false }
+	const locationIds = [...prev.locationIds]
+	const id = extractWsLocationId(next)
+	if (id == null) {
+		return { locationIds, hasUnknownLocation: true }
+	}
+	if (!locationIds.includes(id)) locationIds.push(id)
+	return {
+		locationIds,
+		hasUnknownLocation: Boolean(prev.hasUnknownLocation),
+	}
+}
 
 /**
  * 人流統計狀態管理
@@ -322,9 +361,12 @@ export const usePeopleCountingState = () => {
 		await loadLocationDetail(locationId, { preserveUnitId })
 	}
 
-	const setupEventListeners = (onRefetch: () => void | Promise<void>, debounceMs = 500) =>
+	const setupEventListeners = (
+		onRefetch: (dirty?: PeopleCountingWsDirty) => void | Promise<void>,
+		debounceMs = EVENT_COALESCE_MS
+	) =>
 		setupDebouncedRefetchListeners(
-			onRefetch,
+			(payload) => onRefetch(payload as PeopleCountingWsDirty | undefined),
 			[
 				{ event: YSCP_ACS_EVENT, enabled: enableYscpPeopleCounting },
 				{ event: ACCESS_CONTROL_EVENT },
@@ -334,7 +376,11 @@ export const usePeopleCountingState = () => {
 			],
 			debounceMs,
 			"PeopleCounting WebSocket",
-			{ enabled: canSubscribe }
+			{
+				enabled: canSubscribe,
+				maxWaitMs: PEOPLE_COUNTING_WS_MAX_WAIT_MS,
+				mergePayload: mergePeopleCountingWsDirty,
+			}
 		)
 
 	return {

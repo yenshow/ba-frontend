@@ -1724,13 +1724,19 @@ export function mergeFullZoneWithSystemUpdate<TZone extends { name?: string; loc
 			// 過期 persisted id 保留給後端拒絕（勿剝 id，否則會落入同名合併）
 			newLocations.push(locationConverter(sl, systemType))
 		}
-		// 保留 fullZone 原順序，只就地合併；新建地點 append
+		// 保留 fullZone 原順序，只就地合併；新建地點 append。
+		// 草稿已移除且曾含本系統 → systems:[]，儲存時由後端卸除（勿原樣保留導致刪不掉）。
 		result.locations = [
-			...fullLocations.map((fl) =>
-				fl.id != null && updatesByFullId.has(String(fl.id))
-					? updatesByFullId.get(String(fl.id))!
-					: fl
-			),
+			...fullLocations.map((fl) => {
+				if (fl.id != null && updatesByFullId.has(String(fl.id))) {
+					return updatesByFullId.get(String(fl.id))!
+				}
+				const hadSystem = (fl.systems || []).some((s) => s.systemType === systemType)
+				if (hadSystem) {
+					return { ...fl, systems: [] }
+				}
+				return fl
+			}),
 			...newLocations,
 		]
 	}
