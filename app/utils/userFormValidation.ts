@@ -1,40 +1,40 @@
-export const MIN_USER_PASSWORD_LENGTH = 6;
+export const MIN_USER_PASSWORD_LENGTH = 15
 
 export type UserFormValidationInput = {
-	username: string;
-	password: string;
-	isEditing: boolean;
-};
+	username: string
+	password: string
+	isEditing: boolean
+}
 
 export type AccountPasswordValidationInput = {
-	oldPassword: string;
-	newPassword: string;
-	confirmPassword: string;
-};
+	oldPassword: string
+	newPassword: string
+	confirmPassword: string
+}
 
-/** 用戶管理表單儲存前集中驗證；對齊後端 userService.createManagedUser */
+/** 用戶管理表單儲存前集中驗證；對齊後端 passwordPolicy */
 export const validateUserFormForSave = (input: UserFormValidationInput): string | null => {
-	const username = input.username.trim();
-	if (!username) return "請輸入帳號";
+	const username = input.username.trim()
+	if (!username) return "請輸入帳號"
 	if (!input.isEditing && (!input.password || input.password.length < MIN_USER_PASSWORD_LENGTH)) {
-		return `密碼至少需要 ${MIN_USER_PASSWORD_LENGTH} 個字元`;
+		return `密碼至少需要 ${MIN_USER_PASSWORD_LENGTH} 個字元`
 	}
-	return null;
-};
+	return null
+}
 
-/** 變更密碼儲存前集中驗證；對齊後端 userService.updatePassword */
+/** 變更密碼儲存前集中驗證；對齊後端 passwordPolicy／updatePassword */
 export const validateAccountPasswordForSave = (
 	input: AccountPasswordValidationInput,
 ): string | null => {
-	const oldPassword = String(input.oldPassword || "").trim();
-	const newPassword = String(input.newPassword || "");
-	const confirmPassword = String(input.confirmPassword || "");
+	const oldPassword = String(input.oldPassword || "").trim()
+	const newPassword = String(input.newPassword || "")
+	const confirmPassword = String(input.confirmPassword || "")
 
-	if (!oldPassword) return "請輸入舊密碼";
-	if (!newPassword) return "請輸入新密碼";
+	if (!oldPassword) return "請輸入舊密碼"
+	if (!newPassword) return "請輸入新密碼"
 	if (newPassword.length < MIN_USER_PASSWORD_LENGTH) {
-		return `新密碼長度至少需要 ${MIN_USER_PASSWORD_LENGTH} 個字元`;
+		return `新密碼長度至少需要 ${MIN_USER_PASSWORD_LENGTH} 個字元`
 	}
-	if (newPassword !== confirmPassword) return "新密碼與確認密碼不一致";
-	return null;
-};
+	if (newPassword !== confirmPassword) return "新密碼與確認密碼不一致"
+	return null
+}

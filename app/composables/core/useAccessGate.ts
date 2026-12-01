@@ -1,171 +1,190 @@
-import { computed } from "vue";
-import { useAdminOnly, useAuth } from "~/composables/core/useAuth";
-import { useLicense } from "~/composables/core/useLicense";
-import { useModuleRegistry } from "~/composables/core/useModuleRegistry";
-import { useToast } from "~/composables/core/useToast";
-import { canAccessAccountPage } from "~/composables/systems/users/useAccountSettings";
-import { PERM } from "~/config/permissionCodes";
-import type { FeatureKey } from "~/types/license";
+import { computed } from "vue"
+import { useAdminOnly, useAuth } from "~/composables/core/useAuth"
+import { useLicense } from "~/composables/core/useLicense"
+import { useModuleRegistry } from "~/composables/core/useModuleRegistry"
+import { useToast } from "~/composables/core/useToast"
+import { canAccessAccountPage } from "~/composables/systems/users/useAccountSettings"
+import { PERM } from "~/config/permissionCodes"
+import type { FeatureKey } from "~/types/license"
 import {
 	MSG_ACCOUNT_ADMIN,
 	MSG_ADMIN_ONLY,
 	MSG_LICENSE_REDIRECT,
-	MSG_PERMISSION_REDIRECT
-} from "~/utils/apiError";
-import type { SystemModule } from "~/types/system";
+	MSG_PERMISSION_REDIRECT,
+} from "~/utils/apiError"
+import type { SystemModule } from "~/types/system"
 
 /** 僅平台管理員（role=admin）可進入的頁面 */
-export const PLATFORM_ADMIN_ROUTES = ["/core/users", "/core/license", "/core/env"] as const;
+export const PLATFORM_ADMIN_ROUTES = ["/core/users", "/core/license", "/core/env"] as const
 
 export const matchesPlatformAdminRoute = (path: string): boolean =>
-	PLATFORM_ADMIN_ROUTES.some(route => path === route || path.startsWith(`${route}/`));
+	PLATFORM_ADMIN_ROUTES.some((route) => path === route || path.startsWith(`${route}/`))
 
-export type RouteAccessReason = "ok" | "auth" | "permission" | "license" | "admin" | "account";
+export type RouteAccessReason = "ok" | "auth" | "permission" | "license" | "admin" | "account"
 
 export type RouteAccessResult = {
-	ok: boolean;
-	reason: RouteAccessReason;
-	redirectMessage?: string;
-};
+	ok: boolean
+	reason: RouteAccessReason
+	redirectMessage?: string
+}
 
 export const useAccessGate = () => {
 	const { hasPermission, isAuthenticated, isPermissionsHydrated, user, ensurePermissionsHydrated } =
-		useAuth();
-	const canAdmin = useAdminOnly();
-	const moduleRegistry = useModuleRegistry();
-	const { hasFeature, fetchLicense, isLoaded } = useLicense();
-	const toast = useToast();
+		useAuth()
+	const canAdmin = useAdminOnly()
+	const moduleRegistry = useModuleRegistry()
+	const { hasFeature, fetchLicense, isLoaded } = useLicense()
+	const toast = useToast()
 
 	const checkRouteAccess = async (path: string): Promise<RouteAccessResult> => {
-		if (path === "/login") return { ok: true, reason: "ok" };
+		if (path === "/login") return { ok: true, reason: "ok" }
 
 		if (!isAuthenticated.value) {
-			return { ok: false, reason: "auth" };
+			return { ok: false, reason: "auth" }
+		}
+
+		if (user.value?.must_change_password && path !== "/core/account") {
+			return {
+				ok: false,
+				reason: "account",
+				redirectMessage: "請先變更密碼後再繼續操作",
+			}
 		}
 
 		if (path === "/core/account") {
 			if (!canAccessAccountPage(user.value)) {
-				return { ok: false, reason: "account" };
+				return { ok: false, reason: "account" }
 			}
-			return { ok: true, reason: "ok" };
+			return { ok: true, reason: "ok" }
 		}
 
 		if (matchesPlatformAdminRoute(path)) {
 			if (!canAdmin.value) {
-				return { ok: false, reason: "admin" };
+				return { ok: false, reason: "admin" }
 			}
-			return { ok: true, reason: "ok" };
+			return { ok: true, reason: "ok" }
 		}
 
-		await ensureAccessReady();
+		await ensureAccessReady()
 
-		const permissionCode = moduleRegistry.getPermissionCodeByRoute(path);
+		const permissionCode = moduleRegistry.getPermissionCodeByRoute(path)
 		if (permissionCode && !hasPermission(permissionCode)) {
 			return {
 				ok: false,
 				reason: "permission",
-				redirectMessage: MSG_PERMISSION_REDIRECT
-			};
+				redirectMessage: MSG_PERMISSION_REDIRECT,
+			}
 		}
 
-		const featureKey = moduleRegistry.getFeatureKeyByRoute(path) as FeatureKey | null;
-		if (!featureKey) return { ok: true, reason: "ok" };
+		const featureKey = moduleRegistry.getFeatureKeyByRoute(path) as FeatureKey | null
+		if (!featureKey) return { ok: true, reason: "ok" }
 
-		if (hasFeature(featureKey)) return { ok: true, reason: "ok" };
+		if (hasFeature(featureKey)) return { ok: true, reason: "ok" }
 
 		return {
 			ok: false,
 			reason: "license",
-			redirectMessage: MSG_LICENSE_REDIRECT
-		};
-	};
+			redirectMessage: MSG_LICENSE_REDIRECT,
+		}
+	}
 
 	const ensureAccessReady = async () => {
-		await ensurePermissionsHydrated();
-		await moduleRegistry.ensureLoaded();
-		await fetchLicense();
-	};
+		await ensurePermissionsHydrated()
+		await moduleRegistry.ensureLoaded()
+		await fetchLicense()
+	}
 
 	const canAccessModule = (module: { route: string; permissionCode?: string }): boolean => {
-		if (!isAuthenticated.value) return false;
+		if (!isAuthenticated.value) return false
 
 		if (matchesPlatformAdminRoute(module.route)) {
-			return canAdmin.value;
+			return canAdmin.value
 		}
 
 		const code =
-			module.permissionCode ?? moduleRegistry.getPermissionCodeByRoute(module.route) ?? null;
-		if (code && !hasPermission(code)) return false;
+			module.permissionCode ?? moduleRegistry.getPermissionCodeByRoute(module.route) ?? null
+		if (code && !hasPermission(code)) return false
 
-		const featureKey = moduleRegistry.getFeatureKeyByRoute(module.route) as FeatureKey | null;
-		if (!featureKey) return true;
-		if (!isLoaded.value) return false;
+		const featureKey = moduleRegistry.getFeatureKeyByRoute(module.route) as FeatureKey | null
+		if (!featureKey) return true
+		if (!isLoaded.value) return false
 
-		return hasFeature(featureKey);
-	};
+		return hasFeature(featureKey)
+	}
 
 	const getPermissionCodeByFeatureKey = (featureKey: FeatureKey): string | null => {
-		const modules = moduleRegistry.registry.value?.modules ?? [];
-		return modules.find(m => m.featureKey === featureKey)?.permissionCode ?? null;
-	};
+		const modules = moduleRegistry.registry.value?.modules ?? []
+		return modules.find((m) => m.featureKey === featureKey)?.permissionCode ?? null
+	}
 
 	/** 與路由守衛一致：已登入 + module 權限 +（有 feature 時）license 已載入且已授權 */
 	const canLoadFeature = (
 		featureKey: FeatureKey | null,
 		options?: { permissionCode?: string }
 	): boolean => {
-		if (!isAuthenticated.value) return false;
+		if (!isAuthenticated.value) return false
 
 		const code =
-			options?.permissionCode ?? (featureKey ? getPermissionCodeByFeatureKey(featureKey) : null);
-		if (code && !hasPermission(code)) return false;
+			options?.permissionCode ?? (featureKey ? getPermissionCodeByFeatureKey(featureKey) : null)
+		if (code && !hasPermission(code)) return false
 
-		if (!featureKey) return true;
-		if (!isLoaded.value) return false;
+		if (!featureKey) return true
+		if (!isLoaded.value) return false
 
-		return hasFeature(featureKey);
-	};
+		return hasFeature(featureKey)
+	}
 
-	const useCanLoadFeature = (featureKey: FeatureKey | null, options?: { permissionCode?: string }) =>
-		computed(() => canLoadFeature(featureKey, options));
+	const useCanLoadFeature = (
+		featureKey: FeatureKey | null,
+		options?: { permissionCode?: string }
+	) => computed(() => canLoadFeature(featureKey, options))
 
 	/** WS 訂閱：registry + license 就緒且通過 canLoadFeature */
-	const useWsModuleGate = (featureKey: FeatureKey | null, options?: { permissionCode?: string }) => {
-		const canLoad = useCanLoadFeature(featureKey, options);
-		return computed(() => isModuleAccessReady.value && canLoad.value);
-	};
+	const useWsModuleGate = (
+		featureKey: FeatureKey | null,
+		options?: { permissionCode?: string }
+	) => {
+		const canLoad = useCanLoadFeature(featureKey, options)
+		return computed(() => isModuleAccessReady.value && canLoad.value)
+	}
 
 	const isModuleAccessReady = computed(
 		() =>
 			isPermissionsHydrated.value &&
 			Boolean(moduleRegistry.registry.value?.modules?.length) &&
 			isLoaded.value
-	);
+	)
 
 	const isModuleLocked = (module: Pick<SystemModule, "route">) => {
-		if (!isModuleAccessReady.value) return false;
-		return !canAccessModule(module);
-	};
+		if (!isModuleAccessReady.value) return false
+		return !canAccessModule(module)
+	}
 
 	const handleAccessDenied = (path: string, result: RouteAccessResult) => {
-		if (result.ok || path === "/") return;
+		if (result.ok || path === "/") return
 
 		if (result.reason === "account") {
-			if (process.client) toast.warning(MSG_ACCOUNT_ADMIN);
-			return navigateTo("/");
+			if (user.value?.must_change_password) {
+				if (process.client) {
+					toast.warning(result.redirectMessage || "請先變更密碼後再繼續操作")
+				}
+				return navigateTo("/core/account")
+			}
+			if (process.client) toast.warning(MSG_ACCOUNT_ADMIN)
+			return navigateTo("/")
 		}
 
 		if (result.reason === "admin") {
-			if (process.client) toast.warning(MSG_ADMIN_ONLY);
-			return navigateTo("/");
+			if (process.client) toast.warning(MSG_ADMIN_ONLY)
+			return navigateTo("/")
 		}
 
 		if (result.redirectMessage && process.client) {
-			toast.warning(result.redirectMessage);
+			toast.warning(result.redirectMessage)
 		}
 
-		return navigateTo("/");
-	};
+		return navigateTo("/")
+	}
 
 	return {
 		checkRouteAccess,
@@ -176,24 +195,24 @@ export const useAccessGate = () => {
 		useCanLoadFeature,
 		useWsModuleGate,
 		isModuleLocked,
-		isModuleAccessReady
-	};
-};
+		isModuleAccessReady,
+	}
+}
 
 // --- 模組 RBAC（按鈕／操作權限）---
 
-/** 含地點 CRUD 的模組權限碼；可選 deviceControl（Central 照明／空調）、reportFull、floorManage */
+/** 含地點 CRUD 的模組權限碼；可選 deviceControl、reportFull、floorManage */
 export type LocationPermCodes = {
-	locationCreate: string;
-	locationUpdate: string;
-	locationDelete: string;
-	deviceControl?: string;
-	reportFull?: string;
-	floorManage?: string;
-};
+	locationCreate: string
+	locationUpdate: string
+	locationDelete: string
+	deviceControl?: string
+	reportFull?: string
+	floorManage?: string
+}
 
 export const useLocationModuleRbac = (perm: LocationPermCodes) => {
-	const { useHasAnyPermission, useHasPermission } = useAuth();
+	const { useHasAnyPermission, useHasPermission } = useAuth()
 	return {
 		canCreateLocation: useHasPermission(perm.locationCreate),
 		canUpdateLocation: useHasPermission(perm.locationUpdate),
@@ -207,29 +226,29 @@ export const useLocationModuleRbac = (perm: LocationPermCodes) => {
 			? useHasPermission(perm.deviceControl)
 			: computed(() => false),
 		canFullReport: perm.reportFull ? useHasPermission(perm.reportFull) : computed(() => false),
-		canFloorManage: perm.floorManage ? useHasPermission(perm.floorManage) : computed(() => false)
-	};
-};
+		canFloorManage: perm.floorManage ? useHasPermission(perm.floorManage) : computed(() => false),
+	}
+}
 
 export const useHomeRbac = () => {
-	const { useHasPermission } = useAuth();
-	return { canWrite: useHasPermission(PERM.home.settingsUpdate) };
-};
+	const { useHasPermission } = useAuth()
+	return { canWrite: useHasPermission(PERM.home.settingsUpdate) }
+}
 
 export const useEquipmentRbac = () => {
-	const { useHasPermission, useHasAnyPermission } = useAuth();
-	const p = PERM.equipment;
+	const { useHasPermission, useHasAnyPermission } = useAuth()
+	const p = PERM.equipment
 	return {
 		canCreateDevice: useHasPermission(p.deviceCreate),
 		canUpdateDevice: useHasPermission(p.deviceUpdate),
 		canDeleteDevice: useHasPermission(p.deviceDelete),
-		canManageDeviceModels: useHasAnyPermission(p.deviceCreate, p.deviceUpdate, p.deviceDelete)
-	};
-};
+		canManageDeviceModels: useHasAnyPermission(p.deviceCreate, p.deviceUpdate, p.deviceDelete),
+	}
+}
 
 export const usePersonnelRbac = () => {
-	const { useHasPermission, useHasAnyPermission } = useAuth();
-	const p = PERM.personnel;
+	const { useHasPermission, useHasAnyPermission } = useAuth()
+	const p = PERM.personnel
 	return {
 		canCreateGroup: useHasPermission(p.groupCreate),
 		canUpdateGroup: useHasPermission(p.groupUpdate),
@@ -239,48 +258,48 @@ export const usePersonnelRbac = () => {
 		canUpdatePerson: useHasPermission(p.personUpdate),
 		canDeletePerson: useHasPermission(p.personDelete),
 		canExportPerson: useHasPermission(p.personExport),
-		canManagePersons: useHasAnyPermission(p.personCreate, p.personUpdate, p.personDelete)
-	};
-};
+		canManagePersons: useHasAnyPermission(p.personCreate, p.personUpdate, p.personDelete),
+	}
+}
 
 /** 人流統計：門禁管理、重置統計等子權限 */
 export const usePeopleCountingAccessRbac = () => {
-	const { useHasPermission, useHasAnyPermission } = useAuth();
-	const p = PERM.peopleCounting;
-	const canDeviceSync = useHasPermission(p.deviceSync);
-	const canSyncEdit = useHasPermission(p.syncEdit);
-	const canManageSync = useHasAnyPermission(p.deviceSync, p.syncEdit);
+	const { useHasPermission, useHasAnyPermission } = useAuth()
+	const p = PERM.peopleCounting
+	const canDeviceSync = useHasPermission(p.deviceSync)
+	const canSyncEdit = useHasPermission(p.syncEdit)
+	const canManageSync = useHasAnyPermission(p.deviceSync, p.syncEdit)
 	return {
 		canOpenAccessManage: canManageSync,
 		canEditAccessMembers: canSyncEdit,
 		canResyncAccessDevices: canDeviceSync,
 		canResetStatistics: useHasPermission(p.statisticsReset),
-		canDoorControl: useHasPermission(p.doorControl)
-	};
-};
+		canDoorControl: useHasPermission(p.doorControl),
+	}
+}
 
-/** 時段簽到：門禁名單／設備同步／重置統計／排班 */
+/** 時段簽到：門禁名單／設備同步／重置統計／排班（工地頁；Central 僅權限碼對齊） */
 export const useRollCallAccessRbac = () => {
-	const { useHasPermission, useHasAnyPermission } = useAuth();
-	const p = PERM.rollCall;
-	const canDeviceSync = useHasPermission(p.deviceSync);
-	const canSyncEdit = useHasPermission(p.syncEdit);
+	const { useHasPermission, useHasAnyPermission } = useAuth()
+	const p = PERM.rollCall
+	const canDeviceSync = useHasPermission(p.deviceSync)
+	const canSyncEdit = useHasPermission(p.syncEdit)
 	return {
 		canOpenAccessManage: useHasAnyPermission(p.deviceSync, p.syncEdit),
 		canEditAccessMembers: canSyncEdit,
 		canResyncAccessDevices: canDeviceSync,
 		canResetStatistics: useHasPermission(p.statisticsReset),
 		canEditAssignments: useHasPermission(p.assignmentEdit),
-		canOpenAssignments: useHasAnyPermission(p.assignmentView, p.assignmentEdit)
-	};
-};
+		canOpenAssignments: useHasAnyPermission(p.assignmentView, p.assignmentEdit),
+	}
+}
 
 /** 車輛進出「車牌管理」：名單、車牌 CRUD 與攝影機重新同步 */
 export const useVehiclePlateManageRbac = () => {
-	const { useHasAnyPermission } = useAuth();
-	const v = PERM.vehicleAccess;
-	const p = PERM.peopleCounting;
-	const { canManagePlates, canCreatePlate, canUpdatePlate, canDeletePlate } = useVehicleAccessRbac();
+	const { useHasAnyPermission } = useAuth()
+	const v = PERM.vehicleAccess
+	const p = PERM.peopleCounting
+	const { canManagePlates, canCreatePlate, canUpdatePlate, canDeletePlate } = useVehicleAccessRbac()
 	return {
 		canOpenPlateManage: useHasAnyPermission(
 			v.plateManage,
@@ -294,13 +313,13 @@ export const useVehiclePlateManageRbac = () => {
 		canManagePlates,
 		canCreatePlate,
 		canUpdatePlate,
-		canDeletePlate
-	};
-};
+		canDeletePlate,
+	}
+}
 
 export const useAlertLogRbac = () => {
-	const { useHasPermission, useHasAnyPermission } = useAuth();
-	const p = PERM.alertLog;
+	const { useHasPermission, useHasAnyPermission } = useAuth()
+	const p = PERM.alertLog
 	return {
 		canIgnoreAlert: useHasPermission(p.ignore),
 		canExportReport: useHasPermission(p.export),
@@ -308,22 +327,22 @@ export const useAlertLogRbac = () => {
 		canUpdateRule: useHasPermission(p.update),
 		canDeleteRule: useHasPermission(p.delete),
 		canPlayback: useHasPermission(p.playback),
-		canOpenRules: useHasAnyPermission(p.view, p.create, p.update, p.delete)
-	};
-};
+		canOpenRules: useHasAnyPermission(p.view, p.create, p.update, p.delete),
+	}
+}
 
 export const useOperationalLogRbac = () => {
-	const { useHasPermission } = useAuth();
-	const p = PERM.operationalLog;
+	const { useHasPermission } = useAuth()
+	const p = PERM.operationalLog
 	return {
 		canViewModule: useHasPermission(p.module),
-		canExportReport: useHasPermission(p.export)
-	};
-};
+		canExportReport: useHasPermission(p.export),
+	}
+}
 
 export const useVehicleAccessRbac = () => {
-	const { useHasPermission, useHasAnyPermission } = useAuth();
-	const p = PERM.vehicleAccess;
+	const { useHasPermission, useHasAnyPermission } = useAuth()
+	const p = PERM.vehicleAccess
 	return {
 		canManagePlates: useHasPermission(p.plateManage),
 		canCreatePlate: useHasPermission(p.plateCreate),
@@ -331,17 +350,17 @@ export const useVehicleAccessRbac = () => {
 		canDeletePlate: useHasPermission(p.plateDelete),
 		canWritePlates: useHasAnyPermission(p.plateManage, p.plateCreate, p.plateUpdate, p.plateDelete),
 		canResetStatistics: useHasPermission(p.statisticsReset),
-		canBarrierControl: useHasPermission(p.barrierControl)
-	};
-};
+		canBarrierControl: useHasPermission(p.barrierControl),
+	}
+}
 
 export const useSurveillanceRbac = () => {
-	const { useHasPermission } = useAuth();
-	const p = PERM.videoSurveillance;
+	const { useHasPermission } = useAuth()
+	const p = PERM.videoSurveillance
 	return {
 		canViewModule: useHasPermission(p.module),
 		canControlStream: useHasPermission(p.streamControl),
 		canPlayback: useHasPermission(p.playback),
-		canDownloadPlayback: useHasPermission(p.playbackDownload)
-	};
-};
+		canDownloadPlayback: useHasPermission(p.playbackDownload),
+	}
+}

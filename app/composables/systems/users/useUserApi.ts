@@ -2,6 +2,7 @@ import type {
 	User,
 	LoginCredentials,
 	ChangePasswordData,
+	UpdatePasswordResponse,
 	LoginResponse,
 	UserPermissionOverridesResponse,
 	PermissionDefinitionsResponse,
@@ -63,8 +64,8 @@ export const useUserApi = () => {
 
 		refreshSession: () => {
 			return request<LoginResponse>("/users/refresh", {
-				method: "POST"
-			});
+				method: "POST",
+			})
 		},
 
 		getMe: async (): Promise<User> => {
@@ -109,8 +110,9 @@ export const useUserApi = () => {
 			});
 		},
 
-		getPermissionDefinitions: () =>
-			request<PermissionDefinitionsResponse>("/users/permission-definitions"),
+		getPermissionDefinitions: () => {
+			return request<PermissionDefinitionsResponse>("/users/permission-definitions");
+		},
 
 		getUserPermissionOverrides: (userId: number) => {
 			return request<UserPermissionOverridesResponse>(`/users/${userId}/permissions`);
@@ -127,7 +129,7 @@ export const useUserApi = () => {
 		},
 
 		updatePassword: (userId: number, data: ChangePasswordData) => {
-			return request<{ message: string }>(`/users/${userId}/password`, {
+			return request<UpdatePasswordResponse>(`/users/${userId}/password`, {
 				method: "PUT",
 				body: JSON.stringify(data)
 			});
