@@ -1,4 +1,4 @@
-export const MIN_USER_PASSWORD_LENGTH = 6
+export const MIN_USER_PASSWORD_LENGTH = 15
 
 export type UserFormValidationInput = {
 	username: string
@@ -12,7 +12,7 @@ export type AccountPasswordValidationInput = {
 	confirmPassword: string
 }
 
-/** 用戶管理表單儲存前集中驗證；對齊後端 userService.createManagedUser */
+/** 用戶管理表單儲存前集中驗證；對齊後端 passwordPolicy */
 export const validateUserFormForSave = (input: UserFormValidationInput): string | null => {
 	const username = input.username.trim()
 	if (!username) return "請輸入帳號"
@@ -22,7 +22,7 @@ export const validateUserFormForSave = (input: UserFormValidationInput): string 
 	return null
 }
 
-/** 變更密碼儲存前集中驗證；對齊後端 userService.updatePassword */
+/** 變更密碼儲存前集中驗證；對齊後端 passwordPolicy／updatePassword */
 export const validateAccountPasswordForSave = (
 	input: AccountPasswordValidationInput,
 ): string | null => {

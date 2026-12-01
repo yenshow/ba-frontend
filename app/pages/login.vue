@@ -307,12 +307,17 @@ const handleLogin = async () => {
 	isLoading.value = true
 
 	try {
-		await login({
+		const loginResult = await login({
 			username: formData.value.account,
 			password: formData.value.password,
 		})
 
 		toast.success(TOAST.LOGIN_SUCCESS)
+
+		if (loginResult?.user?.must_change_password) {
+			await router.push("/core/account")
+			return
+		}
 
 		const redirectPath = sanitizeAuthRedirectPath(route.query.redirect)
 		await router.push(redirectPath)

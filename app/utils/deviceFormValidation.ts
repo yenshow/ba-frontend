@@ -19,6 +19,9 @@ export type DeviceFormValidationInput = {
 	isHcnetSdkController: boolean
 	controllerUsername?: string
 	controllerPassword?: string
+	/** 編輯時已有密碼可留空沿用 */
+	isEditing?: boolean
+	passwordAlreadySet?: boolean
 	cameraIp: string
 	cameraPort?: number
 	cameraUsername: string
@@ -80,7 +83,10 @@ export const validateDeviceFormForSave = (input: DeviceFormValidationInput): str
 			input.isControllerPortInherited || (input.controllerPort != null && input.controllerPort > 0)
 		if (!hasPort) return "請填寫端口，或選擇已設定端口的設備型號"
 		if (input.isHcnetSdkController) {
-			if (!input.controllerUsername?.trim() || !input.controllerPassword?.trim()) {
+			const pwdOk =
+				!!input.controllerPassword?.trim() ||
+				(!!input.isEditing && !!input.passwordAlreadySet)
+			if (!input.controllerUsername?.trim() || !pwdOk) {
 				return "請填寫梯控登入帳號與密碼"
 			}
 		}
@@ -93,14 +99,16 @@ export const validateDeviceFormForSave = (input: DeviceFormValidationInput): str
 		if (!isValidTcpPort(input.nvrRtspPort ?? 554)) return "RTSP 埠須為 1–65535"
 		const user = String(input.nvrUsername || "").trim() || "admin"
 		const pwd = String(input.nvrPassword || "").trim()
-		if (!user || !pwd) return "請填寫登入帳號與密碼"
+		const pwdOk = !!pwd || (!!input.isEditing && !!input.passwordAlreadySet)
+		if (!user || !pwdOk) return "請填寫登入帳號與密碼"
 	}
 
 	if (input.deviceTypeCode === "camera" && !input.isNvrCamera) {
 		const ip = input.cameraIp.trim()
 		const user = input.cameraUsername.trim()
 		const pwd = input.cameraPassword.trim()
-		if (!ip || !user || !pwd) return "請填寫設備 IP、登入帳號與密碼"
+		const pwdOk = !!pwd || (!!input.isEditing && !!input.passwordAlreadySet)
+		if (!ip || !user || !pwdOk) return "請填寫設備 IP、登入帳號與密碼"
 		if (!isValidIpv4Host(ip)) return "設備 IP 須為有效 IPv4"
 		if (!isValidTcpPort(input.cameraPort ?? DEFAULT_CAMERA_RTSP_PORT)) {
 			return "RTSP 埠須為 1–65535"

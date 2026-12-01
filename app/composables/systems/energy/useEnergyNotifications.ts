@@ -1,7 +1,5 @@
 import { useEnergyApi } from "~/composables/systems/energy/useEnergyApi"
 import { useWsFallbackPolling } from "~/composables/monitoring/useWsFallbackPolling"
-import { FALLBACK_POLL_MS } from "~/utils/realtimeTiming"
-import { ENERGY_DASHBOARD_USE_MOCK } from "~/constants/energyDashboard.mock"
 import type { EnergyAlertDisplayItem } from "~/types/energy"
 
 export const useEnergyNotifications = () => {
@@ -9,26 +7,23 @@ export const useEnergyNotifications = () => {
 	const items = ref<EnergyAlertDisplayItem[]>([])
 	const totalIncidents = ref(0)
 	const totalInsights = ref(0)
+	let refreshVersion = 0
 
 	const refreshNotifications = async () => {
+		const version = ++refreshVersion
 		try {
-			const res = await api.getNotifications({
-				limit: 50,
-				mock: ENERGY_DASHBOARD_USE_MOCK,
-			})
+			const res = await api.getNotifications({ limit: 50 })
+			if (version !== refreshVersion) return
 			items.value = Array.isArray(res?.items) ? res.items : []
 			totalIncidents.value = Number(res?.totalIncidents) || 0
 			totalInsights.value = Number(res?.totalInsights) || 0
 		} catch {
-			items.value = []
-			totalIncidents.value = 0
-			totalInsights.value = 0
+			// 暫時讀取失敗時保留最近一次成功的警報清單。
 		}
 	}
 
 	useWsFallbackPolling({
 		callback: () => refreshNotifications(),
-		interval: FALLBACK_POLL_MS,
 	})
 
 	return {

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { EnergyUsageAggregatedRow } from "~/types/energy"
 import { useEnergyApi } from "~/composables/systems/energy/useEnergyApi"
-import { ENERGY_DASHBOARD_USE_MOCK, buildMockTrendSeries } from "~/constants/energyDashboard.mock"
 import {
 	formatDateInput,
 	getTimeRangeUTC,
@@ -141,35 +140,6 @@ const loadRows = async () => {
 	errorMessage.value = null
 	try {
 		const bucket = mapPresetToBucket(preset)
-		if (ENERGY_DASHBOARD_USE_MOCK) {
-			await new Promise((r) => setTimeout(r, 120))
-			if (request !== reportRequest) return
-			const trendRange =
-				bucket === "hour"
-					? "day"
-					: preset === "last_30_days" || preset === "custom"
-						? "month"
-						: "week"
-			const mock = buildMockTrendSeries(trendRange)
-			const fakeReadings: EnergyUsageAggregatedRow[] = mock.series.map((p) => {
-				const kwh = p.energyKwh
-				const peak = Math.round(kwh * 0.3 * 1000) / 1000
-				const semi = Math.round(kwh * 0.4 * 1000) / 1000
-				const off = Math.round((kwh - peak - semi) * 1000) / 1000
-				return {
-					deviceId: 0,
-					bucketType: mock.bucketType,
-					timestamp: p.timestamp,
-					deltaEnergyKwh: kwh,
-					deltaWaterM3: p.waterM3,
-					touPeakKwh: peak,
-					touSemiPeakKwh: semi,
-					touOffPeakKwh: Math.max(0, off),
-				}
-			})
-			tableRows.value = buildRowsFromUsage(fakeReadings, mock.bucketType)
-			return
-		}
 		const res = await api.getUsageAggregated({
 			startTime: startDate,
 			endTime: endDate,

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { EnergyBreakdownResponse, EnergyBreakdownSystem } from "~/types/energy"
 import { useEnergyApi } from "~/composables/systems/energy/useEnergyApi"
-import { ENERGY_DASHBOARD_USE_MOCK, MOCK_ENERGY_BREAKDOWN } from "~/constants/energyDashboard.mock"
 
 const props = defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{ "update:modelValue": [boolean] }>()
@@ -44,12 +43,7 @@ const loadBreakdown = async () => {
 	loading.value = true
 	errorMessage.value = null
 	try {
-		if (ENERGY_DASHBOARD_USE_MOCK) {
-			await new Promise((r) => setTimeout(r, 150))
-			breakdown.value = structuredClone(MOCK_ENERGY_BREAKDOWN)
-		} else {
-			breakdown.value = await api.getBreakdown()
-		}
+		breakdown.value = await api.getBreakdown()
 		selectedSystemKey.value = breakdown.value.systems[0]?.systemKey ?? null
 	} catch (err: unknown) {
 		breakdown.value = null

@@ -9,12 +9,6 @@ import type {
 	EnergySystemDistributionItem,
 	EnergyTrendPoint,
 } from "~/types/energy"
-import {
-	ENERGY_DASHBOARD_USE_MOCK,
-	MOCK_ENERGY_DISTRIBUTION,
-	MOCK_ENERGY_SUMMARY,
-	buildMockTrendSeries,
-} from "~/constants/energyDashboard.mock"
 import { sameEnergyTrendSeries } from "~/utils/energyTrendSeries"
 
 export const useEnergyHomeSummary = () => {
@@ -33,13 +27,6 @@ export const useEnergyHomeSummary = () => {
 	const refresh = async () => {
 		errorMessage.value = null
 		try {
-			if (ENERGY_DASHBOARD_USE_MOCK) {
-				summary.value = { ...MOCK_ENERGY_SUMMARY }
-				kpiDaySeries.value = buildMockTrendSeries("day").series
-				distribution.value = [...MOCK_ENERGY_DISTRIBUTION.items]
-				distributionTotalKwh.value = MOCK_ENERGY_DISTRIBUTION.totalEnergyKwh
-				return
-			}
 			const [s, d, dayT] = await Promise.all([
 				api.getSummary(),
 				api.getDistribution(),

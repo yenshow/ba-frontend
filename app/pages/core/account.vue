@@ -45,7 +45,7 @@
 			<section class="section-card flex flex-col">
 				<h2 class="mb-2 text-lg font-semibold text-white 2xl:text-xl">變更密碼</h2>
 				<p class="mb-4 text-sm text-white/60 2xl:mb-6 2xl:text-base">
-					變更成功後將自動登出，請使用新密碼重新登入。
+					新密碼至少 15 個字元；變更成功後將自動登出，請使用新密碼重新登入。
 				</p>
 
 				<form class="flex flex-1 flex-col gap-4 2xl:gap-6" @submit.prevent>
@@ -66,7 +66,7 @@
 							v-model="form.newPassword"
 							type="text"
 							required
-							minlength="6"
+							minlength="15"
 							autocomplete="off"
 							spellcheck="false"
 							class="form-input"
@@ -78,7 +78,7 @@
 							v-model="form.confirmPassword"
 							type="text"
 							required
-							minlength="6"
+							minlength="15"
 							autocomplete="off"
 							spellcheck="false"
 							class="form-input"

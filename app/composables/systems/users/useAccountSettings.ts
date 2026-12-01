@@ -7,13 +7,10 @@ import { validateAccountPasswordForSave } from "~/utils/userFormValidation"
 import { useUserApi } from "~/composables/systems/users/useUserApi"
 import { getUserRoleLabel } from "~/utils/userRoleLabels"
 
-/** 管理端重設密碼／使用者端最小長度 6 一致 */
-export const DEFAULT_RESET_PASSWORD = "12345678"
-
-/** `/core/account`：平台 bootstrap admin 不可進入；一般管理員與 user 可進入 */
+/** `/core/account`：已登入即可（含平台 admin 自助改密） */
 export const canAccessAccountPage = (
 	actor: Pick<User, "username"> | null | undefined
-): boolean => !!actor && !isPlatformAdmin(actor)
+): boolean => !!actor
 
 /** 用戶管理列表是否顯示重設密碼 */
 export const canResetPasswordForUser = (

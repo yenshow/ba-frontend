@@ -9,13 +9,6 @@ import type {
 	EnergyTrendPoint,
 } from "~/types/energy"
 import { PERM } from "~/config/permissionCodes"
-import {
-	ENERGY_DASHBOARD_USE_MOCK,
-	MOCK_ENERGY_DISTRIBUTION,
-	MOCK_ENERGY_RANKING,
-	MOCK_ENERGY_SUMMARY,
-	buildMockTrendSeries,
-} from "~/constants/energyDashboard.mock"
 import { sameEnergyTrendSeries } from "~/utils/energyTrendSeries"
 
 export type EnergyTrendState = {
@@ -121,20 +114,6 @@ export const useEnergyDashboard = () => {
 		if (!silent) loading.value = true
 		if (!silent) errorMessage.value = null
 		try {
-			if (ENERGY_DASHBOARD_USE_MOCK) {
-				await new Promise((r) => setTimeout(r, 200))
-				if (seq !== refreshSeq) return
-				summary.value = { ...MOCK_ENERGY_SUMMARY }
-				applyTrends(buildMockTrendSeries(elecRange), buildMockTrendSeries(waterRange))
-				applyKpiSparkSeries(
-					buildMockTrendSeries("day").series,
-					buildMockTrendSeries("month").series
-				)
-				distribution.value = [...MOCK_ENERGY_DISTRIBUTION.items]
-				distributionTotalKwh.value = MOCK_ENERGY_DISTRIBUTION.totalEnergyKwh
-				ranking.value = [...MOCK_ENERGY_RANKING]
-				return
-			}
 
 			const [s, d, r, elecT, waterT, dayT, monthT] = await Promise.all([
 				api.getSummary(),
@@ -181,7 +160,7 @@ export const useEnergyDashboard = () => {
 		const seq = ++trendSeq[which]
 		state.value = { ...state.value, range }
 		try {
-			const result = ENERGY_DASHBOARD_USE_MOCK ? buildMockTrendSeries(range) : await getTrend(range)
+			const result = await getTrend(range)
 			if (seq === trendSeq[which]) applyTrendResult(state, range, result)
 		} catch (err: unknown) {
 			if (seq !== trendSeq[which]) return

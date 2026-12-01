@@ -169,7 +169,7 @@
 											v-model="formData.password"
 											type="password"
 											:required="!editingUser"
-											minlength="6"
+											minlength="15"
 											class="form-input"
 										/>
 									</label>
@@ -298,10 +298,7 @@ import {
 	permissionGrantedMapsEqual,
 	permissionOverridesFromGranted,
 } from "~/composables/systems/users/useUserPermissionDraft"
-import {
-	canResetPasswordForUser,
-	DEFAULT_RESET_PASSWORD,
-} from "~/composables/systems/users/useAccountSettings"
+import { canResetPasswordForUser } from "~/composables/systems/users/useAccountSettings"
 import { getUserRoleFormOptions, getUserRoleLabel } from "~/utils/userRoleLabels"
 
 definePageMeta({
@@ -334,7 +331,7 @@ const showConfirmDialog = computed({
 })
 const confirmDialogConfig = computed(() => confirmDialog.config.value)
 const pendingActionUserId = ref<number | null>(null)
-const confirmMode = ref<"delete" | "resetPassword" | "unsavedClose">("delete")
+const confirmMode = ref<"delete" | "resetPassword" | "unsavedClose" | null>("delete")
 
 const permissionDefinitions = ref<PermissionDefinition[]>([])
 const permissionGranted = ref<Record<number, boolean>>({})
@@ -676,8 +673,8 @@ const confirmResetPassword = (user: User) => {
 	confirmMode.value = "resetPassword"
 	confirmDialog.show({
 		title: "重設密碼",
-		message: `確定要將「${user.username}」的密碼重設為預設值嗎？`,
-		details: `密碼將設為 ${DEFAULT_RESET_PASSWORD}，請通知對方使用新密碼重新登入。`,
+		message: `確定要重設「${user.username}」的密碼嗎？`,
+		details: "系統將核發隨機暫密；對方登入後必須立即變更密碼。",
 		type: "warning",
 		confirmText: "重設",
 		cancelText: "取消",
@@ -700,10 +697,27 @@ const handleConfirmDialog = async () => {
 
 	if (confirmMode.value === "resetPassword") {
 		try {
-			const result = await userApi.updatePassword(id, {
-				newPassword: DEFAULT_RESET_PASSWORD,
-			})
-			toast.success(result.message || "密碼已更新")
+			const result = await userApi.updatePassword(id, {})
+			const temp = result.temporaryPassword
+			if (temp) {
+				confirmDialog.show({
+					title: "隨機暫密",
+					message: `請立即複製並交給「${target.username}」：`,
+					details: temp,
+					type: "warning",
+					confirmText: "已複製／關閉",
+					cancelText: "",
+				})
+				confirmMode.value = null
+				try {
+					await navigator.clipboard.writeText(temp)
+					toast.success("已重設並複製暫密到剪貼簿")
+				} catch {
+					toast.success(result.message || "密碼已重設（請手動複製暫密）")
+				}
+			} else {
+				toast.success(result.message || "密碼已重設")
+			}
 		} catch (error) {
 			handleApiError(error, "重設密碼失敗")
 		} finally {

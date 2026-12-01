@@ -43,6 +43,14 @@ export const useAccessGate = () => {
 			return { ok: false, reason: "auth" }
 		}
 
+		if (user.value?.must_change_password && path !== "/core/account") {
+			return {
+				ok: false,
+				reason: "account",
+				redirectMessage: "請先變更密碼後再繼續操作",
+			}
+		}
+
 		if (path === "/core/account") {
 			if (!canAccessAccountPage(user.value)) {
 				return { ok: false, reason: "account" }
@@ -156,6 +164,12 @@ export const useAccessGate = () => {
 		if (result.ok || path === "/") return
 
 		if (result.reason === "account") {
+			if (user.value?.must_change_password) {
+				if (process.client) {
+					toast.warning(result.redirectMessage || "請先變更密碼後再繼續操作")
+				}
+				return navigateTo("/core/account")
+			}
 			if (process.client) toast.warning(MSG_ACCOUNT_ADMIN)
 			return navigateTo("/")
 		}

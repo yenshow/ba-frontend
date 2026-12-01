@@ -47,10 +47,9 @@ export const useEnergyApi = () => {
 	const getMetering = () =>
 		request<EnergyMeteringResponse>("/energy/dashboard/metering")
 
-	const getNotifications = (opts?: { limit?: number; mock?: boolean }) => {
+	const getNotifications = (opts?: { limit?: number }) => {
 		const q = new URLSearchParams()
 		q.set("limit", String(opts?.limit ?? 50))
-		if (opts?.mock) q.set("mock", "1")
 		return request<EnergyNotificationsResponse>(
 			`/energy/dashboard/notifications?${q.toString()}`
 		)

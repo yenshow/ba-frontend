@@ -169,7 +169,7 @@
 												:type="showControllerPassword ? 'text' : 'password'"
 												required
 												class="form-input w-full pr-12"
-												placeholder="請輸入設備登入密碼"
+												:placeholder="devicePasswordSet ? '已設定（留空則沿用）' : '請輸入設備登入密碼'"
 												:aria-label="
 													showControllerPassword ? '梯控密碼（已顯示）' : '梯控密碼（已隱藏）'
 												"
@@ -337,7 +337,7 @@
 											:type="showCameraPassword ? 'text' : 'password'"
 											required
 											class="form-input w-full pr-12"
-											placeholder="請輸入設備登入密碼"
+											:placeholder="devicePasswordSet ? '已設定（留空則沿用）' : '請輸入設備登入密碼'"
 											:aria-label="
 												showCameraPassword ? '攝影機密碼（已顯示）' : '攝影機密碼（已隱藏）'
 											"
@@ -481,7 +481,7 @@
 											:type="showNvrPassword ? 'text' : 'password'"
 											class="form-input w-full pr-12"
 											required
-											placeholder="請輸入設備登入密碼"
+											:placeholder="devicePasswordSet ? '已設定（留空則沿用）' : '請輸入設備登入密碼'"
 											:aria-label="showNvrPassword ? 'NVR 密碼（已顯示）' : 'NVR 密碼（已隱藏）'"
 										/>
 										<button
@@ -669,7 +669,7 @@
 											:type="showAccessControlPassword ? 'text' : 'password'"
 											required
 											class="form-input w-full pr-12"
-											placeholder="設備登入密碼"
+											:placeholder="devicePasswordSet ? '已設定（留空則沿用）' : '設備登入密碼'"
 											:aria-label="
 												showAccessControlPassword ? '門禁密碼（已顯示）' : '門禁密碼（已隱藏）'
 											"
@@ -754,7 +754,7 @@
 											:type="showVideoIntercomPassword ? 'text' : 'password'"
 											required
 											class="form-input w-full pr-12"
-											placeholder="設備登入密碼"
+											:placeholder="devicePasswordSet ? '已設定（留空則沿用）' : '設備登入密碼'"
 											:aria-label="
 												showVideoIntercomPassword ? '對講密碼（已顯示）' : '對講密碼（已隱藏）'
 											"
@@ -1100,6 +1100,9 @@ const nvrConfig = reactive({
 })
 const showNvrPassword = ref(false)
 
+/** 編輯時後端僅回 password_set；留空密碼＝沿用 */
+const devicePasswordSet = ref(false)
+
 // 追蹤當前載入的設備類型，確保切換類型時重新載入
 const currentLoadedTypeCode = ref<DeviceTypeCode | null>(null)
 
@@ -1265,6 +1268,7 @@ const resetForm = () => {
 	localFormData.name = ""
 	localFormData.model_id = 0
 	localFormData.enabled = true
+	devicePasswordSet.value = false
 	controllerConfig.host = ""
 	controllerConfig.port = undefined
 	controllerConfig.unitId = undefined
@@ -1468,9 +1472,16 @@ const isSensorUnitIdInherited = computed(() => {
 const loadConfigFromDevice = (device: Device) => {
 	if (!device.config) return
 
+	devicePasswordSet.value = Boolean(
+		(device.config as { password_set?: boolean })?.password_set ||
+			(typeof (device.config as { password?: string })?.password === "string" &&
+				(device.config as { password?: string }).password),
+	)
+
 	switch (device.config.type) {
 		case "controller": {
 			Object.assign(controllerConfig, device.config)
+			controllerConfig.password = ""
 			const cfg = device.config as ControllerDeviceConfig
 			ioModuleRows.value = ioModulesToFormRows(
 				cfg.protocol === "hcnet_sdk" ? null : cfg.ioModules,
@@ -1486,7 +1497,7 @@ const loadConfigFromDevice = (device: Device) => {
 				nvrConfig.port = camCfg.port ?? 80
 				nvrConfig.rtsp_port = camCfg.rtsp_port ?? 554
 				nvrConfig.username = camCfg.username?.trim() || "admin"
-				nvrConfig.password = camCfg.password || ""
+				nvrConfig.password = ""
 				break
 			}
 			const existingRtspUrl = String(cameraConfig.rtsp_url || "").trim()
@@ -1497,11 +1508,11 @@ const loadConfigFromDevice = (device: Device) => {
 				cameraPassword.value = ""
 				break
 			}
-			const { host, port, user, password } = parseCameraRtspUrl(existingRtspUrl)
+			const { host, port, user } = parseCameraRtspUrl(existingRtspUrl)
 			cameraIp.value = host
 			cameraPort.value = normalizeCameraRtspPort(camCfg.port ?? port)
 			cameraUsername.value = camCfg.username?.trim() || user || "admin"
-			cameraPassword.value = password
+			cameraPassword.value = ""
 			cameraStreamPath.value =
 				detectTpLinkStreamPath(existingRtspUrl) ??
 				detectTpLinkStreamPath(selectedCameraRtspTemplate.value) ??
@@ -1514,10 +1525,12 @@ const loadConfigFromDevice = (device: Device) => {
 			break
 		case "access_control":
 			Object.assign(accessControlConfig, device.config)
+			accessControlConfig.password = ""
 			break
 		case "video_intercom": {
 			const { unitType: _ignored, ...rest } = device.config
 			Object.assign(videoIntercomConfig, rest)
+			videoIntercomConfig.password = ""
 			if (!videoIntercomConfig.sipPort) videoIntercomConfig.sipPort = 5060
 			if (!videoIntercomConfig.port) videoIntercomConfig.port = 8000
 			break
@@ -1688,6 +1701,8 @@ const handleSubmit = () => {
 		isHcnetSdkController: isHcnetSdkController.value,
 		controllerUsername: controllerConfig.username,
 		controllerPassword: controllerConfig.password,
+		isEditing: !!props.editingDevice,
+		passwordAlreadySet: devicePasswordSet.value,
 		cameraIp: cameraIp.value,
 		cameraPort: cameraPort.value,
 		cameraUsername: cameraUsername.value,

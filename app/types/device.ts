@@ -125,6 +125,8 @@ export interface DeviceModel {
 // 設備配置 - 根據不同設備類型有不同的配置
 export interface DeviceConfigBase {
 	type: DeviceTypeCode;
+	/** API 回傳：是否已設定連線密碼（不回明文） */
+	password_set?: boolean;
 }
 
 // 控制器配置（Modbus 或 HCNetSDK 梯控）

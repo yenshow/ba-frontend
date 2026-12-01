@@ -50,7 +50,7 @@
 					:allowed="canSubmit"
 					aria-label="觸發警報"
 					class="btn-primary"
-					@click="handleTriggerAlert"
+					@click="submitAlert('trigger')"
 				>
 					觸發警報
 				</PermissionActionButton>
@@ -58,7 +58,7 @@
 					:allowed="canSubmit"
 					aria-label="清除警報"
 					class="btn-secondary"
-					@click="handleClearAlert"
+					@click="submitAlert('clear')"
 				>
 					清除警報
 				</PermissionActionButton>
@@ -76,7 +76,7 @@ import { useToast } from "~/composables/core/useToast"
 import PermissionActionButton from "~/components/common/PermissionActionButton.vue"
 import { useAdminOnly } from "~/composables/core/useAuth"
 import { useErrorHandler } from "~/composables/core/useErrorHandler"
-import { useSystemManualAlertApi } from "~/composables/systems/alerts/useSystemManualAlertApi"
+import { useApiBase } from "~/composables/core/useApiBase"
 
 type TargetOption = { id: string; label: string }
 
@@ -101,7 +101,7 @@ const emit = defineEmits<{
 const canAdmin = useAdminOnly()
 const toast = useToast()
 const { handleError } = useErrorHandler()
-const manualAlertApi = useSystemManualAlertApi(props.systemRoutePrefix)
+const { request } = useApiBase()
 
 const selectedTargetId = ref(props.defaultTargetId || "")
 const selectedRuleOptionId = ref("")
@@ -167,57 +167,23 @@ watch([selectedTargetId, selectedRuleOptions], () => {
 	selectedRuleOptionId.value = first ? String(first.ruleId) : ""
 })
 
-const handleTriggerAlert = async () => {
-	if (!selectedTargetId.value) return
+const submitAlert = async (action: "trigger" | "clear") => {
 	if (!canSubmit.value) return
-	isBusy.value = true
-	try {
-		if (usesRuleMode.value && effectiveRuleTrigger.value) {
-			await manualAlertApi.triggerManualAlert(selectedTargetId.value, {
-				mode: "rule",
-				rule: effectiveRuleTrigger.value,
-			})
-		} else if (props.allowManualFallback) {
-			await manualAlertApi.triggerManualAlert(selectedTargetId.value, { mode: "manual" })
-		} else {
-			return
-		}
-		emit("changed", {
-			systemId: selectedTargetId.value,
-			action: "trigger",
-			rule:
-				usesRuleMode.value && effectiveRuleTrigger.value ? effectiveRuleTrigger.value : undefined,
-		})
-		toast.success(TOAST.ALERT_TRIGGERED)
-	} catch (error) {
-		handleError(error, "觸發警報失敗")
-	} finally {
-		isBusy.value = false
-	}
-}
+	const systemId = selectedTargetId.value
+	const rule = usesRuleMode.value ? effectiveRuleTrigger.value : undefined
+	const prefix = props.systemRoutePrefix.trim().replace(/^\/+|\/+$/g, "")
+	const isTrigger = action === "trigger"
 
-const handleClearAlert = async () => {
-	if (!selectedTargetId.value) return
-	if (!canSubmit.value) return
 	isBusy.value = true
 	try {
-		if (usesRuleMode.value && effectiveRuleTrigger.value) {
-			await manualAlertApi.clearManualAlert(selectedTargetId.value, {
-				mode: "rule",
-				rule: effectiveRuleTrigger.value,
-			})
-		} else if (props.allowManualFallback) {
-			await manualAlertApi.clearManualAlert(selectedTargetId.value, { mode: "manual" })
-		} else {
-			return
-		}
-		emit("changed", {
-			systemId: selectedTargetId.value,
-			action: "clear",
+		await request(`/${prefix}/systems/${systemId}/alarms`, {
+			method: isTrigger ? "POST" : "DELETE",
+			body: rule ? { mode: "rule", rule } : { mode: "manual" },
 		})
-		toast.success(TOAST.ALERT_CLEARED)
+		emit("changed", { systemId, action, ...(isTrigger && rule ? { rule } : {}) })
+		toast.success(isTrigger ? TOAST.ALERT_TRIGGERED : TOAST.ALERT_CLEARED)
 	} catch (error) {
-		handleError(error, "清除警報失敗")
+		handleError(error, isTrigger ? "觸發警報失敗" : "清除警報失敗")
 	} finally {
 		isBusy.value = false
 	}
