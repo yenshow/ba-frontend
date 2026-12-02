@@ -331,7 +331,11 @@ export interface SyncLocationJob {
 		tailStored: number;
 	};
 	result: { warnings: SyncWarning[] } | null;
-	error: { message: string } | null;
+	error: {
+		message: string;
+		code?: string;
+		retryable?: boolean;
+	} | null;
 }
 
 export interface SyncLocationJobItemsPage {

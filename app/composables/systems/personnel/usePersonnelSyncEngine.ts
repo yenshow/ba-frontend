@@ -1,5 +1,5 @@
 import { TOAST } from "~/config/toastCatalog"
-import { ref, type Ref } from "vue"
+import { reactive, ref, type Ref } from "vue"
 import type {
 	SyncAllLocationsJob,
 	SyncLocationCandidate,
@@ -18,11 +18,15 @@ import {
 } from "~/utils/personnelUtils"
 import { rememberLocationCredentialSyncStatuses } from "~/utils/syncCredentialIcons"
 import { syncJobIssueItemsToWarnings } from "~/utils/deviceSyncProgress"
-import { assertPersonnelSyncJobOk } from "~/utils/personnelSyncJobResult"
+import { assertPersonnelSyncJobOk, isPersonnelSyncInterrupted } from "~/utils/personnelSyncJobResult"
 
 export const usePersonnelSyncEngine = (params: {
 	personnelApi: PersonnelApi
-	toast: { success: (msg: string) => void; error: (msg: string) => void }
+	toast: {
+		success: (msg: string) => void
+		error: (msg: string) => void
+		warning: (msg: string) => void
+	}
 	handleApiError: (err: unknown, fallbackMessage: string) => string | void | null
 	canDeviceSync: Ref<boolean>
 	syncableLocations: Ref<SyncableLocation[]>
@@ -262,7 +266,11 @@ export const usePersonnelSyncEngine = (params: {
 			const { jobId } = await personnelApi.startSyncLocationJob(locationId)
 			await pollSyncLocationJob(jobId)
 		} catch (err) {
-			handleApiError(err, "同步失敗")
+			if (isPersonnelSyncInterrupted(err)) {
+				toast.warning(TOAST.PERSONNEL_SYNC_INTERRUPTED)
+			} else {
+				handleApiError(err, "同步失敗")
+			}
 		} finally {
 			isPollingSyncJob.value = false
 		}
@@ -313,7 +321,11 @@ export const usePersonnelSyncEngine = (params: {
 				await new Promise((r) => setTimeout(r, SYNC_POLL_MS))
 			}
 		} catch (err) {
-			handleApiError(err, "同步全部失敗")
+			if (isPersonnelSyncInterrupted(err)) {
+				toast.warning(TOAST.PERSONNEL_SYNC_INTERRUPTED)
+			} else {
+				handleApiError(err, "同步全部失敗")
+			}
 		} finally {
 			isSyncingAll.value = false
 		}

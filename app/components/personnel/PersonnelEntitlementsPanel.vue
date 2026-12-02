@@ -99,6 +99,9 @@
 						· {{ formatStage(syncJob.progress.currentStage) }}
 					</span>
 				</p>
+				<p v-if="syncJob.error?.message" class="mt-1 text-xs text-amber-200">
+					{{ syncJob.error.message }}
+				</p>
 				<p v-if="(syncJob.itemsMeta?.issuesTotal || 0) > 0" class="mt-1 text-xs text-amber-200">
 					有 {{ syncJob.itemsMeta?.issuesTotal }} 筆問題，請至對應地點管理查看同步明細
 				</p>
@@ -124,6 +127,7 @@ import { PERM } from "~/config/permissionCodes"
 import { useAuth } from "~/composables/core/useAuth"
 import { useLicense } from "~/composables/core/useLicense"
 import { useToast } from "~/composables/core/useToast"
+import { TOAST } from "~/config/toastCatalog"
 import { usePersonnelApi } from "~/composables/systems/personnel/usePersonnelApi"
 import { useErrorHandler } from "~/composables/core/useErrorHandler"
 import type {
@@ -195,12 +199,17 @@ const syncProgress = computed(() => {
 	}
 })
 
+const getSyncIssuesCount = (job: SyncLocationJob) =>
+	Math.max(job.itemsMeta?.issuesTotal ?? 0, job.progress?.failed ?? 0, job.result?.warnings?.length ?? 0)
+
 const syncStatusLabel = computed(() => {
-	const status = syncJob.value?.status
-	if (status === "queued") return "排隊中"
-	if (status === "running") return "進行中"
-	if (status === "completed") return "已完成"
-	return status || "—"
+	const job = syncJob.value
+	if (!job) return "—"
+	if (job.status === "queued") return "排隊中"
+	if (job.status === "running") return "進行中"
+	if (job.error?.code === "INTERRUPTED") return "已中斷（可重試）"
+	if (job.error) return "同步失敗"
+	return getSyncIssuesCount(job) > 0 ? "部分失敗" : "已完成（設備已套用）"
 })
 
 const formatStage = (stage: string) => {
@@ -240,7 +249,15 @@ const pollJob = async (personId: number, jobId: string) => {
 			if (job.status === "completed") {
 				stopPoll()
 				syncing.value = false
-				toast.success("授權已同步至設備")
+				if (job.error?.code === "INTERRUPTED") {
+					toast.warning(TOAST.PERSONNEL_SYNC_INTERRUPTED)
+				} else if (job.error) {
+					toast.error(job.error.message)
+				} else if (getSyncIssuesCount(job) > 0) {
+					toast.error(TOAST.SYNC_COMPLETE_WITH_WARNINGS(getSyncIssuesCount(job)))
+				} else {
+					toast.success("授權已同步至設備")
+				}
 				await load()
 			}
 		} catch (err) {

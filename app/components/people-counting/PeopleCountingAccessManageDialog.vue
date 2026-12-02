@@ -100,12 +100,12 @@ const dialogTitleText = computed(() =>
 )
 const panelDescription = computed(() => {
 	if (isCameraSource.value) {
-		return "勾選允許此地點辨識的人員；套用後自動同步人臉至攝影機，狀態以圖示顯示於右側。"
+		return "勾選允許此地點辨識的人員；套用後名單先寫入平台，再同步人臉至攝影機（撤權須等同步完成）。右側圖示為設備套用狀態。"
 	}
 	if (isRollCallPurpose.value) {
-		return "勾選此地點應到／可簽到人員；套用後寫入地點名單並同步至設備。"
+		return "勾選此地點應到／可簽到人員；套用後名單先寫入平台，再同步至設備（撤權須等設備同步完成才真正失效）。"
 	}
-	return "勾選允許進出此地點的人員；套用後自動同步至設備，狀態以圖示顯示於右側。"
+	return "勾選允許進出此地點的人員；套用後名單先寫入平台，再同步至設備（撤權須等同步完成）。右側圖示為設備套用狀態。"
 })
 const resyncAriaLabel = computed(() =>
 	isCameraSource.value ? "重新同步此地點至攝影機" : "重新同步此地點至門禁設備",

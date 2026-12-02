@@ -1,3 +1,4 @@
+import { isPersonnelSyncInterrupted } from "~/utils/personnelSyncJobResult"
 import { TOAST } from "~/config/toastCatalog"
 import { computed, reactive, ref, type Ref } from "vue"
 import type { PersonnelApi } from "~/composables/systems/personnel/usePersonnelApi"
@@ -16,7 +17,11 @@ import {
 export const useLocationAccessSync = (params: {
 	personnelApi: PersonnelApi
 	locationApi: ReturnType<typeof useLocationApi>
-	toast: { success: (msg: string) => void; error: (msg: string) => void }
+	toast: {
+		success: (msg: string) => void
+		error: (msg: string) => void
+		warning: (msg: string) => void
+	}
 	handleApiError: (err: unknown, fallbackMessage: string) => string | void | null
 	canDeviceSync: Ref<boolean>
 }) => {
@@ -126,7 +131,11 @@ export const useLocationAccessSync = (params: {
 					toast.success(TOAST.PERSONNEL_LIST_APPLIED_SYNCED)
 				}
 			} catch (err) {
-				handleApiError(err, "同步失敗")
+				if (isPersonnelSyncInterrupted(err)) {
+					toast.warning(TOAST.PERSONNEL_SYNC_INTERRUPTED)
+				} else {
+					handleApiError(err, "同步失敗")
+				}
 			} finally {
 				activeSyncLocationId.value = null
 				activeSyncJob.value = null
