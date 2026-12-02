@@ -698,13 +698,12 @@ onMounted(async () => {
 	cleanupWebSocket = setupEventListeners(async (dirty) => {
 		const selectedId = selectedLocation.value?.locationId ?? null
 		const ids = dirty?.locationIds ?? []
-		const selectedDirty = selectedId != null && ids.includes(selectedId)
-		const needsOverview =
-			!dirty ||
-			dirty.hasUnknownLocation ||
-			ids.some((id) => id !== selectedId)
-		if (selectedDirty) await refreshSelectedLocationLive()
-		if (needsOverview) await loadLocations()
+		const refreshSelected =
+			selectedId != null && (!dirty || dirty.hasUnknownLocation || ids.includes(selectedId))
+		await loadLocations()
+		if (refreshSelected && selectedLocation.value?.locationId === selectedId) {
+			await refreshSelectedLocationLive()
+		}
 	})
 
 	try {
