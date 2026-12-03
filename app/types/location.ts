@@ -229,8 +229,8 @@ export interface PeopleCountingSystemConfig {
 	personGroupIds?: number[];
 	entryDoorIds?: number[];
 	exitDoorIds?: number[];
-	/** 資料來源：yscp（預設）/ access_control / isapi_camera */
-	dataSource?: "yscp" | "access_control" | "isapi_camera";
+	/** 資料來源：yscp（預設）/ access_control / isapi_camera / soyal */
+	dataSource?: "yscp" | "access_control" | "isapi_camera" | "soyal";
 	/** 本系統門禁設備 ID（devices.id），dataSource 為 access_control 時使用 */
 	entryDeviceIds?: number[];
 	exitDeviceIds?: number[];
@@ -260,6 +260,25 @@ export interface PeopleCountingSystemConfig {
 		entry?: string;
 		exit?: string;
 		current?: string;
+	};
+	/** dataSource=soyal：入口／出口 701 主機＋Area／站／門／ioBank */
+	entrySoyalDeviceId?: number | null;
+	exitSoyalDeviceId?: number | null;
+	entrySoyalArea?: number;
+	entrySoyalNode?: number;
+	entrySoyalDoor?: number;
+	entrySoyalIoBank?: "Main" | "WG";
+	exitSoyalArea?: number;
+	exitSoyalNode?: number;
+	exitSoyalDoor?: number;
+	exitSoyalIoBank?: "Main" | "WG";
+	/** @deprecated 舊扁平門點；改用 dataSource=soyal 欄位 */
+	soyalLink?: {
+		enabled?: boolean;
+		area?: number;
+		node?: number;
+		door?: number;
+		ioBank?: "Main" | "WG";
 	};
 }
 

@@ -32,6 +32,11 @@ export type DeviceFormValidationInput = {
 	nvrRtspPort?: number
 	nvrUsername?: string
 	nvrPassword?: string
+	/** 701ServerSQL TCP-Link */
+	isSoyalLink?: boolean
+	soyalHost?: string
+	soyalLoginUser?: string
+	soyalPort?: number
 }
 
 export type DeviceModelFormValidationInput = {
@@ -113,6 +118,12 @@ export const validateDeviceFormForSave = (input: DeviceFormValidationInput): str
 		if (!isValidTcpPort(input.cameraPort ?? DEFAULT_CAMERA_RTSP_PORT)) {
 			return "RTSP 埠須為 1–65535"
 		}
+	}
+
+	if (input.deviceTypeCode === "access_control" && input.isSoyalLink) {
+		if (!String(input.soyalHost || "").trim()) return "請填寫 701ServerSQL 主機位址"
+		if (!String(input.soyalLoginUser || "").trim()) return "請填寫 701ServerSQL 登入帳號"
+		if (!isValidTcpPort(input.soyalPort ?? 1631)) return "TCP-Link 埠須為 1–65535"
 	}
 
 	return null

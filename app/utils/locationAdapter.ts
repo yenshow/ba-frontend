@@ -28,6 +28,12 @@ import type { EmergencyRescueZone, EmergencyRescueLocation } from "~/types/emerg
 import type { SmokeAlarmZone, SmokeAlarmLocation } from "~/types/smoke-alarm"
 import { pickSortOrder } from "~/utils/sortOrder"
 import {
+	normalizeSoyalArea,
+	normalizeSoyalDoor,
+	normalizeSoyalIoBank,
+	normalizeSoyalNode,
+} from "~/utils/soyalLinkDevice"
+import {
 	normalizeLogDisplayColumns,
 	toStoredLogDisplayColumns,
 } from "~/utils/peopleCountingLogColumns"
@@ -201,7 +207,13 @@ function isPeopleCountingSystemConfig(config: unknown): config is PeopleCounting
 	if (!config || typeof config !== "object") return false
 	const c = config as Record<string, unknown>
 	if ("personGroupIds" in c && Array.isArray(c.personGroupIds)) return true
-	if (c.dataSource === "isapi_camera" || c.dataSource === "access_control") return true
+	if (
+		c.dataSource === "isapi_camera" ||
+		c.dataSource === "access_control" ||
+		c.dataSource === "soyal"
+	) {
+		return true
+	}
 	if ("cameraDeviceIds" in c && Array.isArray((c as { cameraDeviceIds?: unknown }).cameraDeviceIds))
 		return true
 	if (
@@ -1070,6 +1082,18 @@ export function unifiedToPeopleCountingZone(zone: UnifiedZone): PeopleCountingZo
 						? config.logDisplayColumns
 						: undefined,
 					statLabels: draftEntryExitStatLabels(config.statLabels),
+					entrySoyalDeviceId:
+						config.entrySoyalDeviceId ?? config.exitSoyalDeviceId ?? null,
+					exitSoyalDeviceId:
+						config.entrySoyalDeviceId ?? config.exitSoyalDeviceId ?? null,
+					entrySoyalArea: normalizeSoyalArea(config.entrySoyalArea),
+					entrySoyalNode: normalizeSoyalNode(config.entrySoyalNode),
+					entrySoyalDoor: normalizeSoyalDoor(config.entrySoyalDoor),
+					entrySoyalIoBank: normalizeSoyalIoBank(config.entrySoyalIoBank),
+					exitSoyalArea: normalizeSoyalArea(config.exitSoyalArea),
+					exitSoyalNode: normalizeSoyalNode(config.exitSoyalNode),
+					exitSoyalDoor: normalizeSoyalDoor(config.exitSoyalDoor),
+					exitSoyalIoBank: normalizeSoyalIoBank(config.exitSoyalIoBank),
 				} as PeopleCountingLocation,
 			]
 		}),
@@ -1547,7 +1571,24 @@ export function peopleCountingLocationToUnified(
 						)
 						return stored.length > 0 ? stored : undefined
 					})(),
-					...withStoredStatLabels(toStoredEntryExitStatLabels(loc.statLabels)),
+					// null＝明確還原預設（省略會被 PC shallowMerge 保留舊自訂名）
+					statLabels: toStoredEntryExitStatLabels(loc.statLabels) ?? null,
+					...(loc.dataSource === "soyal"
+						? {
+								entrySoyalDeviceId:
+									pcLoc.entrySoyalDeviceId ?? pcLoc.exitSoyalDeviceId ?? null,
+								exitSoyalDeviceId:
+									pcLoc.entrySoyalDeviceId ?? pcLoc.exitSoyalDeviceId ?? null,
+								entrySoyalArea: normalizeSoyalArea(pcLoc.entrySoyalArea),
+								entrySoyalNode: normalizeSoyalNode(pcLoc.entrySoyalNode),
+								entrySoyalDoor: normalizeSoyalDoor(pcLoc.entrySoyalDoor),
+								entrySoyalIoBank: normalizeSoyalIoBank(pcLoc.entrySoyalIoBank),
+								exitSoyalArea: normalizeSoyalArea(pcLoc.exitSoyalArea),
+								exitSoyalNode: normalizeSoyalNode(pcLoc.exitSoyalNode),
+								exitSoyalDoor: normalizeSoyalDoor(pcLoc.exitSoyalDoor),
+								exitSoyalIoBank: normalizeSoyalIoBank(pcLoc.exitSoyalIoBank),
+							}
+						: {}),
 				} as PeopleCountingSystemConfig,
 			},
 		],
@@ -1641,6 +1682,8 @@ export function mergeFullZoneWithSystemUpdate<TZone extends { name?: string; loc
 	options: {
 		systemType: SystemType
 		locationConverter: (location: any, systemType: SystemType) => UnifiedLocationInput
+		/** 回 true＝草稿未帶此地點且應省略（如 YSCP 關閉隱藏），勿送回後端以免重驗 */
+		shouldPreserveUneditedLocation?: (fullLocation: UnifiedLocation) => boolean
 	}
 ): {
 	name?: string
@@ -1675,6 +1718,7 @@ export function mergeFullZoneWithSystemUpdate<TZone extends { name?: string; loc
 
 	const systemType = options.systemType
 	const locationConverter = options.locationConverter
+	const shouldPreserveUneditedLocation = options.shouldPreserveUneditedLocation
 	const fullLocations = fullZone.locations ?? []
 
 	if ("locations" in data && Array.isArray(data.locations)) {
@@ -1713,32 +1757,34 @@ export function mergeFullZoneWithSystemUpdate<TZone extends { name?: string; loc
 				systems: mergedSystems,
 			}
 		}
-		const updatesByFullId = new Map<string, UnifiedLocation | UnifiedLocationInput>()
-		const newLocations: (UnifiedLocation | UnifiedLocationInput)[] = []
+		// 依草稿順序組 payload（保留拖曳 sort）；未出現在草稿的 fullZone 地點另外處理
+		const draftedIds = new Set<string>()
+		const orderedFromDraft: (UnifiedLocation | UnifiedLocationInput)[] = []
 		for (const sl of systemLocations as { id?: string; name?: string }[]) {
 			const fullMatch = resolveFullLocationMatch(sl)
 			if (fullMatch?.id != null) {
-				updatesByFullId.set(String(fullMatch.id), mergeMatched(fullMatch, sl))
+				const idKey = String(fullMatch.id)
+				draftedIds.add(idKey)
+				orderedFromDraft.push(mergeMatched(fullMatch, sl))
 				continue
 			}
 			// 過期 persisted id 保留給後端拒絕（勿剝 id，否則會落入同名合併）
-			newLocations.push(locationConverter(sl, systemType))
+			orderedFromDraft.push(locationConverter(sl, systemType))
 		}
-		// 保留 fullZone 原順序，只就地合併；新建地點 append。
-		// 草稿已移除且曾含本系統 → systems:[]，儲存時由後端卸除（勿原樣保留導致刪不掉）。
-		result.locations = [
-			...fullLocations.map((fl) => {
-				if (fl.id != null && updatesByFullId.has(String(fl.id))) {
-					return updatesByFullId.get(String(fl.id))!
-				}
-				const hadSystem = (fl.systems || []).some((s) => s.systemType === systemType)
-				if (hadSystem) {
-					return { ...fl, systems: [] }
-				}
-				return fl
-			}),
-			...newLocations,
-		]
+		const remainder: (UnifiedLocation | UnifiedLocationInput)[] = []
+		for (const fl of fullLocations) {
+			if (fl.id != null && draftedIds.has(String(fl.id))) continue
+			const hadSystem = (fl.systems || []).some((s) => s.systemType === systemType)
+			if (hadSystem) {
+				// Feature 隱藏（如 YSCP off）：省略整筆＝後端不碰、不重驗
+				if (shouldPreserveUneditedLocation?.(fl)) continue
+				// 草稿已移除且曾含本系統 → systems:[]，儲存時由後端卸除該系統
+				remainder.push({ ...fl, systems: [] })
+				continue
+			}
+			remainder.push(fl)
+		}
+		result.locations = [...orderedFromDraft, ...remainder]
 	}
 
 	return result

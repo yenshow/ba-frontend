@@ -3,13 +3,19 @@
  * 統一處理所有系統的區域管理 API，減少代碼重複
  */
 
-import type { SystemType, UnifiedZone, UnifiedLocationInput } from "~/types/location"
+import type { SystemType, UnifiedZone, UnifiedLocation, UnifiedLocationInput } from "~/types/location"
 import type { SystemZoneType, SystemLocationType } from "~/composables/location/adapters/useZoneSystemAdapter"
 import { useLocationApi } from "~/composables/location/api/useLocationApi"
 import { buildUnifiedZoneUpdateData, mergeFullZoneWithSystemUpdate } from "~/utils/locationAdapter"
 import { useModuleRegistry } from "~/composables/core/useModuleRegistry"
-import { filterPeopleCountingLocationsForSave } from "~/utils/peopleCountingDataSource"
-import { filterVehicleAccessLocationsForSave } from "~/utils/vehicleAccessDataSource"
+import {
+	filterPeopleCountingLocationsForSave,
+	shouldOmitPeopleCountingLocationFromZoneSave,
+} from "~/utils/peopleCountingDataSource"
+import {
+	filterVehicleAccessLocationsForSave,
+	shouldOmitVehicleAccessLocationFromZoneSave,
+} from "~/utils/vehicleAccessDataSource"
 
 /**
  * 系統 API 配置
@@ -73,6 +79,16 @@ export function useSystemLocationApiFactory<
 		}
 	}
 
+	const shouldPreserveUneditedLocation = (fl: UnifiedLocation): boolean => {
+		if (config.systemType === "people_counting") {
+			return shouldOmitPeopleCountingLocationFromZoneSave(fl, enableYscpPeopleCounting.value)
+		}
+		if (config.systemType === "vehicle_access") {
+			return shouldOmitVehicleAccessLocationFromZoneSave(fl, enableYscpVehicleAccess.value)
+		}
+		return false
+	}
+
 	return {
 		/**
 		 * 取得區域列表
@@ -122,11 +138,15 @@ export function useSystemLocationApiFactory<
 
 			if (hasLocations) {
 				const fullZoneResponse = await locationApi.getZone(id)
-				const fullZone = fullZoneResponse.zone
-				unifiedData = mergeFullZoneWithSystemUpdate(fullZone, saveData as Partial<TZone>, {
-					systemType: config.systemType,
-					locationConverter: config.locationToUnified,
-				})
+				unifiedData = mergeFullZoneWithSystemUpdate(
+					fullZoneResponse.zone,
+					saveData as Partial<TZone>,
+					{
+						systemType: config.systemType,
+						locationConverter: config.locationToUnified,
+						shouldPreserveUneditedLocation,
+					}
+				)
 			} else {
 				unifiedData = buildUnifiedZoneUpdateData(saveData, {
 					systemType: config.systemType,
@@ -148,4 +168,3 @@ export function useSystemLocationApiFactory<
 		deleteZone: locationApi.deleteZone,
 	}
 }
-

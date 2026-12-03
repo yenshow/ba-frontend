@@ -85,33 +85,35 @@
 					>
 						<div
 							v-if="selectedLocation"
-							class="flex min-h-0 flex-1"
+							class="flex min-h-0 flex-1 flex-col gap-3"
 						>
-							<LocationStatsPanel
-								class="min-h-0 min-w-0 flex-1"
-								:entry-count="selectedLocation?.entryCount || 0"
-								:exit-count="selectedLocation?.exitCount || 0"
-								:current-count="currentCount"
-								:stat-labels="selectedLocation?.statLabels"
-								:logs="logs"
-								:logs-offset="logsOffset"
-								:logs-total="logsTotal"
-								:logs-pagination-disabled="isLoadingLogs"
-								:data-source="selectedLocation?.dataSource"
-								:camera-mode="selectedLocation?.cameraMode"
-								:display-columns="selectedLocation?.logDisplayColumns"
-								@logs-previous="handleLogsPrevious"
-								@logs-next="handleLogsNext"
-							/>
-							<LocationDetailPanel
-								class="ms-4 min-h-0 min-w-0 flex-1 border-l-2 border-white/30 ps-4"
-								v-model:show-door-panel="showDetailDoorPanel"
-								:location="selectedLocation"
-								:personnel="personnel"
-								:selected-unit-id="selectedUnitId"
-								:can-write="canDoorControl"
-								@unit-select="handleUnitSelect"
-							/>
+							<div class="flex min-h-0 flex-1">
+								<LocationStatsPanel
+									class="min-h-0 min-w-0 flex-1"
+									:entry-count="selectedLocation?.entryCount || 0"
+									:exit-count="selectedLocation?.exitCount || 0"
+									:current-count="currentCount"
+									:stat-labels="selectedLocation?.statLabels"
+									:logs="logs"
+									:logs-offset="logsOffset"
+									:logs-total="logsTotal"
+									:logs-pagination-disabled="isLoadingLogs"
+									:data-source="selectedLocation?.dataSource"
+									:camera-mode="selectedLocation?.cameraMode"
+									:display-columns="selectedLocation?.logDisplayColumns"
+									@logs-previous="handleLogsPrevious"
+									@logs-next="handleLogsNext"
+								/>
+								<LocationDetailPanel
+									class="ms-4 min-h-0 min-w-0 flex-1 border-l-2 border-white/30 ps-4"
+									v-model:show-door-panel="showDetailDoorPanel"
+									:location="selectedLocation"
+									:personnel="personnel"
+									:selected-unit-id="selectedUnitId"
+									:can-write="canDoorControl"
+									@unit-select="handleUnitSelect"
+								/>
+							</div>
 						</div>
 					</MonitoringDetailShell>
 				</div>
@@ -310,6 +312,7 @@ const accessSync = useLocationAccessSync({
 	toast: {
 		success: (m: string) => showToast("success", m),
 		error: (m: string) => showToast("error", m),
+		warning: (m: string) => showToast("warning", m),
 	},
 	handleApiError,
 	canDeviceSync: canResyncAccessDevices,

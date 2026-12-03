@@ -5,6 +5,7 @@
 import type { PeopleCountingLog } from "~/types/peopleCounting"
 import { formatDateTime } from "~/utils/dateUtils"
 import { isFaceRecognitionCameraMode } from "~/utils/peopleCountingCameraMode"
+import type { PeopleCountingDataSource } from "~/utils/peopleCountingDataSource"
 
 export const PEOPLE_COUNTING_LOG_COLUMN_KEYS = [
 	"screenshot",
@@ -119,7 +120,7 @@ export const buildRecordColumnLabels = (
 
 export const resolvePeopleCountingRecordColumns = (options: {
 	displayColumns?: PeopleCountingLogColumnKey[] | string[] | null
-	dataSource?: "yscp" | "access_control" | "isapi_camera"
+	dataSource?: PeopleCountingDataSource
 	cameraMode?: string | null
 }): PeopleCountingRecordColumnKey[] => {
 	const isFace =
@@ -142,7 +143,7 @@ export const resolvePeopleCountingRecordColumns = (options: {
 	}
 
 	if (isFace) return DEFAULT_RECORD_COLUMNS_FACE
-	if (options.dataSource === "access_control") {
+	if (options.dataSource === "access_control" || options.dataSource === "soyal") {
 		return DEFAULT_RECORD_COLUMNS_WITHOUT_SIMILARITY
 	}
 	return DEFAULT_RECORD_COLUMNS_WITHOUT_MASK_AND_SIMILARITY

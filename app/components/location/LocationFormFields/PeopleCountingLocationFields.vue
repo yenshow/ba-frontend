@@ -48,6 +48,16 @@
 					/>
 					<span class="text-sm text-white/90 2xl:text-base">攝影機人流</span>
 				</label>
+				<label class="flex cursor-pointer items-center gap-2">
+					<input
+						v-model="dataSource"
+						type="radio"
+						value="soyal"
+						class="h-4 w-4 accent-cyan-400"
+						@change="handleDataSourceChange"
+					/>
+					<span class="text-sm text-white/90 2xl:text-base">701／SOYAL</span>
+				</label>
 			</div>
 		</div>
 
@@ -141,12 +151,12 @@
 			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 				<div :class="fieldLabelClass">
 					<span>入口設備（可複選）<span class="required-mark">*</span></span>
-					<div v-if="props.accessControlDevices.length === 0" :class="emptyHintClass">
+					<div v-if="isapiAccessControlDevices.length === 0" :class="emptyHintClass">
 						請先在設備管理新增門禁設備
 					</div>
 					<div v-else class="grid grid-cols-2 gap-2">
 						<label
-							v-for="dev in props.accessControlDevices"
+							v-for="dev in isapiAccessControlDevices"
 							:key="`ac-entry-${dev.id}`"
 							:class="[
 								selectCardBaseClass,
@@ -182,12 +192,12 @@
 
 				<div :class="fieldLabelClass">
 					<span>出口設備（可複選）<span class="required-mark">*</span></span>
-					<div v-if="props.accessControlDevices.length === 0" :class="emptyHintClass">
+					<div v-if="isapiAccessControlDevices.length === 0" :class="emptyHintClass">
 						請先在設備管理新增門禁設備
 					</div>
 					<div v-else class="grid grid-cols-2 gap-2">
 						<label
-							v-for="dev in props.accessControlDevices"
+							v-for="dev in isapiAccessControlDevices"
 							:key="`ac-exit-${dev.id}`"
 							:class="[
 								selectCardBaseClass,
@@ -220,7 +230,7 @@
 						</label>
 					</div>
 					<p
-						v-if="props.accessControlDevices.length > 0 && !hasExitSelected"
+						v-if="isapiAccessControlDevices.length > 0 && !hasExitSelected"
 						:class="warnHintClass"
 					>
 						至少需要選擇一個出口設備
@@ -458,6 +468,134 @@
 			</template>
 		</div>
 
+		<!-- 701／SOYAL：單一主機；出入口以 Area／站／門區分 -->
+		<div v-else-if="dataSource === 'soyal'" class="mt-3 border-t border-white/10 pt-3">
+			<p class="mb-3 text-xs text-white/50 2xl:text-sm">
+				現場通常只有一台 701ServerSQL；出入口選不同 Area／站號／門。正式環境建議勿跨地點重複同一主機／Area／站號／門。
+			</p>
+			<label :class="fieldLabelClass" class="mb-4 max-w-md">
+				<span>701 主機<span class="required-mark">*</span></span>
+				<FilterDropdown
+					:model-value="soyalHostDeviceIdString"
+					:options="soyalHostDeviceOptions"
+					placeholder="請選擇 701ServerSQL"
+					text-size="text-sm 2xl:text-base"
+					@update:model-value="handleSoyalHostChange"
+				/>
+			</label>
+			<div class="grid gap-4 lg:grid-cols-2">
+				<div>
+					<span class="mb-2 block text-sm font-medium text-white/80 2xl:text-base"
+						>入口<span class="required-mark">*</span></span
+					>
+					<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+						<label :class="fieldLabelClass">
+							<span>Area</span>
+							<input
+								v-model.number="localLocation.entrySoyalArea"
+								type="number"
+								min="0"
+								max="15"
+								class="form-input-small"
+								aria-label="入口 Area"
+								@input="handleChange"
+							/>
+						</label>
+						<label :class="fieldLabelClass">
+							<span>站號</span>
+							<input
+								v-model.number="localLocation.entrySoyalNode"
+								type="number"
+								min="1"
+								max="254"
+								class="form-input-small"
+								aria-label="入口站號"
+								@input="handleChange"
+							/>
+						</label>
+						<label :class="fieldLabelClass">
+							<span>門號</span>
+							<input
+								v-model.number="localLocation.entrySoyalDoor"
+								type="number"
+								min="1"
+								max="255"
+								class="form-input-small"
+								aria-label="入口門號"
+								@input="handleChange"
+							/>
+						</label>
+						<label :class="fieldLabelClass">
+							<span>銀行</span>
+							<FilterDropdown
+								:model-value="localLocation.entrySoyalIoBank || 'Main'"
+								:options="soyalIoBankOptions"
+								placeholder="Main"
+								text-size="text-sm 2xl:text-base"
+								@update:model-value="handleSoyalIoBankChange('entry', $event)"
+							/>
+						</label>
+					</div>
+				</div>
+				<div>
+					<span class="mb-2 block text-sm font-medium text-white/80 2xl:text-base"
+						>出口<span class="required-mark">*</span></span
+					>
+					<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+						<label :class="fieldLabelClass">
+							<span>Area</span>
+							<input
+								v-model.number="localLocation.exitSoyalArea"
+								type="number"
+								min="0"
+								max="15"
+								class="form-input-small"
+								aria-label="出口 Area"
+								@input="handleChange"
+							/>
+						</label>
+						<label :class="fieldLabelClass">
+							<span>站號</span>
+							<input
+								v-model.number="localLocation.exitSoyalNode"
+								type="number"
+								min="1"
+								max="254"
+								class="form-input-small"
+								aria-label="出口站號"
+								@input="handleChange"
+							/>
+						</label>
+						<label :class="fieldLabelClass">
+							<span>門號</span>
+							<input
+								v-model.number="localLocation.exitSoyalDoor"
+								type="number"
+								min="1"
+								max="255"
+								class="form-input-small"
+								aria-label="出口門號"
+								@input="handleChange"
+							/>
+						</label>
+						<label :class="fieldLabelClass">
+							<span>銀行</span>
+							<FilterDropdown
+								:model-value="localLocation.exitSoyalIoBank || 'Main'"
+								:options="soyalIoBankOptions"
+								placeholder="Main"
+								text-size="text-sm 2xl:text-base"
+								@update:model-value="handleSoyalIoBankChange('exit', $event)"
+							/>
+						</label>
+					</div>
+				</div>
+			</div>
+			<p v-if="soyalLinkDevices.length === 0" class="mt-2 text-xs text-amber-300 2xl:text-sm">
+				尚無 701ServerSQL 設備，請至設備管理新增。
+			</p>
+		</div>
+
 		<div class="mt-3 border-t border-white/10 pt-3">
 			<span class="text-sm font-medium text-white/80 2xl:text-base">統計顯示名稱</span>
 			<div class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -537,6 +675,13 @@ import { formatDeviceSelectLabel } from "~/utils/deviceSelectLabel"
 import type { PeopleCountingLocation } from "~/types/peopleCounting"
 import type { Device } from "~/types/device"
 import { isNvrCamera } from "~/utils/nvrWebUrl"
+import {
+	isSoyalLinkDevice,
+	normalizeSoyalArea,
+	normalizeSoyalDoor,
+	normalizeSoyalIoBank,
+	normalizeSoyalNode,
+} from "~/utils/soyalLinkDevice"
 import type { NvrVirtualChannel } from "~/types/surveillance"
 import { useNvrApi } from "~/composables/systems/surveillance/useNvrApi"
 import {
@@ -617,6 +762,35 @@ const dataSource = ref(storedPeopleCountingDataSource(props.location.dataSource)
 const canUseEventCameraLinkage = computed(
 	() => hasFeature("surveillance") && dataSource.value === "access_control"
 )
+
+const soyalLinkDevices = computed(() =>
+	(props.accessControlDevices || []).filter((d) => isSoyalLinkDevice(d))
+)
+
+/** 門禁機清單排除 701 主機（701 僅走 dataSource=soyal） */
+const isapiAccessControlDevices = computed(() =>
+	(props.accessControlDevices || []).filter((d) => !isSoyalLinkDevice(d))
+)
+
+const soyalHostDeviceOptions = computed(() => [
+	{ value: "", label: "請選擇 701ServerSQL" },
+	...soyalLinkDevices.value.map((dev) => ({
+		value: String(dev.id),
+		label: formatDeviceSelectLabel(dev),
+	})),
+])
+
+const soyalIoBankOptions = [
+	{ value: "Main", label: "Main" },
+	{ value: "WG", label: "WG" },
+]
+
+/** 單一主機：進出共用同一 device id（以入口欄為準，缺則出口） */
+const soyalHostDeviceIdString = computed(() => {
+	const id =
+		localLocation.value.entrySoyalDeviceId ?? localLocation.value.exitSoyalDeviceId ?? null
+	return id != null && Number(id) > 0 ? String(id) : ""
+})
 
 const eventCameraDeviceOptions = computed(() => [
 	{ value: "", label: "不設定" },
@@ -835,9 +1009,46 @@ const togglePersonGroup = (groupId: number) => {
 	handleChange()
 }
 
+const clearEventCameraBindings = () => {
+	// null＝明確清除（undefined 經 JSON 省略後會被後端 merge 保留舊值）
+	localLocation.value.entryEventCameraDeviceId = null
+	localLocation.value.entryEventCameraNvrTrackId = null
+	localLocation.value.exitEventCameraDeviceId = null
+	localLocation.value.exitEventCameraNvrTrackId = null
+}
+
+const clearSoyalBindings = () => {
+	localLocation.value.entrySoyalDeviceId = null
+	localLocation.value.exitSoyalDeviceId = null
+	localLocation.value.entrySoyalArea = undefined
+	localLocation.value.entrySoyalNode = undefined
+	localLocation.value.entrySoyalDoor = undefined
+	localLocation.value.entrySoyalIoBank = undefined
+	localLocation.value.exitSoyalArea = undefined
+	localLocation.value.exitSoyalNode = undefined
+	localLocation.value.exitSoyalDoor = undefined
+	localLocation.value.exitSoyalIoBank = undefined
+}
+
+const applySoyalDefaults = () => {
+	const sharedHost =
+		localLocation.value.entrySoyalDeviceId ?? localLocation.value.exitSoyalDeviceId ?? null
+	localLocation.value.entrySoyalDeviceId = sharedHost
+	localLocation.value.exitSoyalDeviceId = sharedHost
+	localLocation.value.entrySoyalArea = normalizeSoyalArea(localLocation.value.entrySoyalArea)
+	localLocation.value.entrySoyalNode = normalizeSoyalNode(localLocation.value.entrySoyalNode)
+	localLocation.value.entrySoyalDoor = normalizeSoyalDoor(localLocation.value.entrySoyalDoor)
+	localLocation.value.entrySoyalIoBank = normalizeSoyalIoBank(localLocation.value.entrySoyalIoBank)
+	localLocation.value.exitSoyalArea = normalizeSoyalArea(localLocation.value.exitSoyalArea)
+	localLocation.value.exitSoyalNode = normalizeSoyalNode(localLocation.value.exitSoyalNode)
+	localLocation.value.exitSoyalDoor = normalizeSoyalDoor(localLocation.value.exitSoyalDoor)
+	localLocation.value.exitSoyalIoBank = normalizeSoyalIoBank(localLocation.value.exitSoyalIoBank)
+}
+
 const handleDataSourceChange = () => {
 	localLocation.value.dataSource = dataSource.value
 	if (dataSource.value === "access_control") {
+		clearSoyalBindings()
 		localLocation.value.entryDoorIds = []
 		localLocation.value.exitDoorIds = []
 		localLocation.value.cameraDeviceIds = undefined
@@ -847,10 +1058,8 @@ const handleDataSourceChange = () => {
 		if (!Array.isArray(localLocation.value.entryDeviceIds)) localLocation.value.entryDeviceIds = []
 		if (!Array.isArray(localLocation.value.exitDeviceIds)) localLocation.value.exitDeviceIds = []
 	} else if (dataSource.value === "isapi_camera") {
-		localLocation.value.entryEventCameraDeviceId = undefined
-		localLocation.value.entryEventCameraNvrTrackId = undefined
-		localLocation.value.exitEventCameraDeviceId = undefined
-		localLocation.value.exitEventCameraNvrTrackId = undefined
+		clearEventCameraBindings()
+		clearSoyalBindings()
 		localLocation.value.personGroupIds = []
 		localLocation.value.entryDoorIds = []
 		localLocation.value.exitDoorIds = []
@@ -868,13 +1077,22 @@ const handleDataSourceChange = () => {
 		localLocation.value.preferRegion = true
 		cameraMode.value = normalizePeopleCountingCameraMode(localLocation.value.cameraMode)
 		localLocation.value.cameraMode = cameraMode.value
-	} else {
+	} else if (dataSource.value === "soyal") {
+		clearEventCameraBindings()
+		localLocation.value.entryDoorIds = []
+		localLocation.value.exitDoorIds = []
 		localLocation.value.entryDeviceIds = []
 		localLocation.value.exitDeviceIds = []
-		localLocation.value.entryEventCameraDeviceId = undefined
-		localLocation.value.entryEventCameraNvrTrackId = undefined
-		localLocation.value.exitEventCameraDeviceId = undefined
-		localLocation.value.exitEventCameraNvrTrackId = undefined
+		localLocation.value.cameraDeviceIds = undefined
+		localLocation.value.preferRegion = undefined
+		localLocation.value.cameraMode = undefined
+		cameraMode.value = PEOPLE_COUNTING_CAMERA_MODE.PEOPLE_COUNTING
+		applySoyalDefaults()
+	} else {
+		clearSoyalBindings()
+		localLocation.value.entryDeviceIds = []
+		localLocation.value.exitDeviceIds = []
+		clearEventCameraBindings()
 		localLocation.value.cameraDeviceIds = undefined
 		localLocation.value.preferRegion = undefined
 		localLocation.value.cameraMode = undefined
@@ -957,6 +1175,10 @@ watch(
 					: []
 				localLocation.value.cameraDeviceIds = undefined
 			}
+		} else if ((newLocation.dataSource as string) === "soyal") {
+			cameraMode.value = PEOPLE_COUNTING_CAMERA_MODE.PEOPLE_COUNTING
+			localLocation.value.cameraMode = undefined
+			applySoyalDefaults()
 		} else {
 			cameraMode.value = PEOPLE_COUNTING_CAMERA_MODE.PEOPLE_COUNTING
 			localLocation.value.cameraMode = undefined
@@ -1075,5 +1297,20 @@ const handleToggleCamera = (deviceId: number) => {
 
 const handleChange = () => {
 	emit("update", { ...localLocation.value })
+}
+
+const handleSoyalHostChange = (raw: string) => {
+	const id = Number(raw)
+	const value = Number.isFinite(id) && id > 0 ? id : null
+	localLocation.value.entrySoyalDeviceId = value
+	localLocation.value.exitSoyalDeviceId = value
+	handleChange()
+}
+
+const handleSoyalIoBankChange = (role: "entry" | "exit", raw: string) => {
+	const bank = String(raw || "Main").toUpperCase() === "WG" ? "WG" : "Main"
+	if (role === "entry") localLocation.value.entrySoyalIoBank = bank
+	else localLocation.value.exitSoyalIoBank = bank
+	handleChange()
 }
 </script>

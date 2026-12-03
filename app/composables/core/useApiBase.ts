@@ -304,13 +304,16 @@ export const useApiBase = () => {
 
 		const execute = async (): Promise<T> => {
 			try {
-				const response = await fetcher<T>(url, {
-					...fetcherOptions,
-					body: finalBody as BodyInit | null | undefined,
-					headers,
-					credentials: "include",
-					timeout,
-				} as Parameters<typeof fetcher>[1])
+				const response = await fetcher<T>(
+					url,
+					{
+						...fetcherOptions,
+						body: finalBody as BodyInit | null | undefined,
+						headers,
+						credentials: "include",
+						timeout,
+					} as never
+				)
 				return unwrapSuccessResponse<T>(response, path)
 			} catch (error: unknown) {
 				return await throwApiRequestError(error, path, { context: options.errorContext })

@@ -52,6 +52,7 @@
 import { computed } from "vue"
 import type { PeopleCountingLog } from "~/types/peopleCounting"
 import type { PeopleCountingCameraMode } from "~/utils/peopleCountingCameraMode"
+import type { PeopleCountingDataSource } from "~/utils/peopleCountingDataSource"
 import EntryExitLogTable from "~/components/people-counting/EntryExitLogTable.vue"
 import Pagination from "~/components/common/Pagination.vue"
 import { ENTRY_EXIT_DASHBOARD_LOGS_PAGE_SIZE } from "~/utils/entryExitTimeRange"
@@ -69,7 +70,7 @@ interface Props {
 	logsTotal?: number
 	logsPageSize?: number
 	logsPaginationDisabled?: boolean
-	dataSource?: "yscp" | "access_control" | "isapi_camera"
+	dataSource?: PeopleCountingDataSource
 	cameraMode?: PeopleCountingCameraMode | string | null
 	displayColumns?: string[] | null
 	statLabels?: Partial<EntryExitStatLabels> | null

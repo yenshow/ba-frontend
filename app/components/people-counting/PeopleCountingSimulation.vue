@@ -231,13 +231,14 @@ import {
 	resolveSharedEntryExitStatLabels,
 	type EntryExitStatLabels,
 } from "~/utils/statLabels";
+import type { PeopleCountingDataSource } from "~/utils/peopleCountingDataSource";
 
 export type PeopleCountingSimulationLocationOption = {
 	locationId: number;
 	label: string;
 	zoneName: string;
 	locationName: string;
-	dataSource?: "yscp" | "access_control" | "isapi_camera";
+	dataSource?: PeopleCountingDataSource;
 	statLabels?: Partial<EntryExitStatLabels> | null;
 };
 
@@ -251,7 +252,7 @@ export type PeopleCountingSimulationLocationSummary = {
 		currentCount?: number;
 		[key: string]: unknown;
 	}>;
-	dataSource?: "yscp" | "access_control" | "isapi_camera";
+	dataSource?: PeopleCountingDataSource;
 };
 
 const props = defineProps<{
