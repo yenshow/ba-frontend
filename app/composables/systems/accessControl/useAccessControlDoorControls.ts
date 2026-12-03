@@ -67,7 +67,9 @@ export const useAccessControlDoorControls = (options: {
 	const toast = useToast()
 	const { handleError } = useErrorHandler()
 
+	/** 僅含可門控（enabled）設備名稱；查詢完成後以此為準過濾清單 */
 	const nameMap = ref<Record<number, string>>({})
+	const filterToEnabledReady = ref(false)
 	const alwaysOpenByDeviceId = ref<Record<number, boolean>>({})
 	const visualStateByDeviceId = ref<Record<number, DoorVisualState>>({})
 	const controllingDeviceId = ref<number | null>(null)
@@ -86,10 +88,12 @@ export const useAccessControlDoorControls = (options: {
 	const deviceIdsKey = computed(() => [...rolesById.value.keys()].join(","))
 
 	const devices = computed<DoorDevice[]>(() =>
-		[...rolesById.value.entries()].map(([id, roles]) => ({
-			id,
-			label: `${roleLabel(roles)}｜${nameMap.value[id]?.trim() || `設備 #${id}`}`,
-		}))
+		[...rolesById.value.entries()]
+			.filter(([id]) => !filterToEnabledReady.value || nameMap.value[id] != null)
+			.map(([id, roles]) => ({
+				id,
+				label: `${roleLabel(roles)}｜${nameMap.value[id]?.trim() || `設備 #${id}`}`,
+			}))
 	)
 
 	const isBusy = computed(() => isControlling.value || isCooldown.value)
@@ -99,8 +103,10 @@ export const useAccessControlDoorControls = (options: {
 		deviceIdsKey,
 		async (key) => {
 			const ids = key ? key.split(",").map(Number) : []
+			filterToEnabledReady.value = false
 			if (ids.length === 0) {
 				nameMap.value = {}
+				filterToEnabledReady.value = true
 				return
 			}
 			const fallback = Object.fromEntries(ids.map((id) => [id, `設備 #${id}`]))
@@ -110,15 +116,17 @@ export const useAccessControlDoorControls = (options: {
 					limit: 200,
 				})
 				const idSet = new Set(ids)
-				const map = { ...fallback }
+				const map: Record<number, string> = {}
 				for (const dev of res.devices ?? []) {
-					if (dev.id != null && idSet.has(dev.id)) {
-						map[dev.id] = dev.name?.trim() || fallback[dev.id]
-					}
+					if (dev.id == null || !idSet.has(dev.id) || dev.enabled === false) continue
+					map[dev.id] = dev.name?.trim() || fallback[dev.id]
 				}
 				nameMap.value = map
+				filterToEnabledReady.value = true
 			} catch {
+				// 查詢失敗時保守顯示 config 內設備，避免整塊門控空白
 				nameMap.value = fallback
+				filterToEnabledReady.value = false
 			}
 		},
 		{ immediate: true }

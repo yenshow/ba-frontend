@@ -20,12 +20,12 @@
 			<p class="mb-2 text-xs text-white/60 2xl:text-sm">
 				應到人員請至門禁管理維護地點名單與設備同步。
 			</p>
-			<div v-if="accessControlDevices.length === 0" :class="emptyHintClass">
+			<div v-if="selectableAccessDevices.length === 0" :class="emptyHintClass">
 				請先在設備管理新增門禁設備
 			</div>
 			<div v-else class="grid grid-cols-2 gap-2">
 				<label
-					v-for="device in accessControlDevices"
+					v-for="device in selectableAccessDevices"
 					:key="`rc-dev-${device.id}`"
 					:class="[selectCardBaseClass, selectedIds.includes(device.id) && selectCardSelectedClass]"
 				>
@@ -95,6 +95,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { filterAccessControlDevicesForLocationSelect } from "~/utils/accessControlDeviceSelect";
 import { formatDeviceSelectLabel } from "~/utils/deviceSelectLabel";
 import type { Device } from "~/types/device";
 import type { RollCallLocation, RollCallRuleDraft } from "~/types/rollCall";
@@ -127,6 +128,11 @@ const selectCardSelectedClass = "border-cyan-400/50 bg-cyan-500/20";
 
 const localName = ref(props.location.name || "");
 const selectedIds = computed(() => props.location.deviceIds || []);
+const selectableAccessDevices = computed(() =>
+	filterAccessControlDevicesForLocationSelect(props.accessControlDevices, selectedIds.value, {
+		excludeSoyalLink: true,
+	})
+);
 const localRules = computed(() => props.location.rules || []);
 
 const draftLabels = () => draftRollCallStatLabels(props.location.statLabels);
