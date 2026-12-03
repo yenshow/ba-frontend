@@ -671,6 +671,7 @@
 </template>
 
 <script setup lang="ts">
+import { filterAccessControlDevicesForLocationSelect } from "~/utils/accessControlDeviceSelect"
 import { formatDeviceSelectLabel } from "~/utils/deviceSelectLabel"
 import type { PeopleCountingLocation } from "~/types/peopleCounting"
 import type { Device } from "~/types/device"
@@ -765,11 +766,6 @@ const canUseEventCameraLinkage = computed(
 
 const soyalLinkDevices = computed(() =>
 	(props.accessControlDevices || []).filter((d) => isSoyalLinkDevice(d))
-)
-
-/** 門禁機清單排除 701 主機（701 僅走 dataSource=soyal） */
-const isapiAccessControlDevices = computed(() =>
-	(props.accessControlDevices || []).filter((d) => !isSoyalLinkDevice(d))
 )
 
 const soyalHostDeviceOptions = computed(() => [
@@ -1204,6 +1200,15 @@ const normalizedEntryDoorIds = computed(() => normalizeIdList(localLocation.valu
 const normalizedExitDoorIds = computed(() => normalizeIdList(localLocation.value.exitDoorIds))
 const normalizedEntryDeviceIds = computed(() => normalizeIdList(localLocation.value.entryDeviceIds))
 const normalizedExitDeviceIds = computed(() => normalizeIdList(localLocation.value.exitDeviceIds))
+
+/** 門禁機清單排除 701 主機；停用機僅在已勾選時顯示以便清除殘留 */
+const isapiAccessControlDevices = computed(() =>
+	filterAccessControlDevicesForLocationSelect(
+		props.accessControlDevices,
+		[...normalizedEntryDeviceIds.value, ...normalizedExitDeviceIds.value],
+		{ excludeSoyalLink: true }
+	)
+)
 
 const doorOverlapSet = computed(() => {
 	const entry = new Set(normalizedEntryDoorIds.value)

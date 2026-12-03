@@ -292,6 +292,7 @@
 </template>
 
 <script setup lang="ts">
+import { filterAccessControlDevicesForLocationSelect } from "~/utils/accessControlDeviceSelect"
 import { formatDeviceSelectLabel } from "~/utils/deviceSelectLabel"
 import { computed, reactive, ref, watch } from "vue"
 import type { ElevatorLocation } from "~/types/elevator"
@@ -389,7 +390,11 @@ const modbusDeviceOptionsRequired = computed(() =>
 )
 
 const accessControlDeviceOptions = computed(() =>
-	(props.accessControlDevices || []).filter((d) => d.type_code === "access_control")
+	filterAccessControlDevicesForLocationSelect(
+		(props.accessControlDevices || []).filter((d) => d.type_code === "access_control"),
+		localLocation.accessDeviceIds ?? [],
+		{ excludeSoyalLink: true }
+	)
 )
 
 const ladderDeviceIdStr = computed(() =>

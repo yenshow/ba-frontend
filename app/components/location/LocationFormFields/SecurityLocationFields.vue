@@ -174,6 +174,7 @@
 </template>
 
 <script setup lang="ts">
+import { filterAccessControlDevicesForLocationSelect } from "~/utils/accessControlDeviceSelect"
 import { formatDeviceSelectLabel } from "~/utils/deviceSelectLabel"
 import { ref, watch, computed } from "vue"
 import type {
@@ -273,8 +274,15 @@ const deviceOptions = computed(() => {
 })
 
 const accessControlDeviceList = computed(() => {
-	if (props.accessControlDevices.length > 0) return props.accessControlDevices
-	return props.devices.filter((d) => d.type_code === "access_control")
+	const source =
+		props.accessControlDevices.length > 0
+			? props.accessControlDevices
+			: props.devices.filter((d) => d.type_code === "access_control")
+	return filterAccessControlDevicesForLocationSelect(
+		source,
+		localLocation.value.accessDeviceIds || [],
+		{ excludeSoyalLink: true }
+	)
 })
 
 const hasAccessSelected = computed(

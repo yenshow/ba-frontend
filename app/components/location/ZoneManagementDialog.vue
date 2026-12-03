@@ -430,10 +430,10 @@ const loadAccessControlDevices = async () => {
 	}
 
 	try {
+		// 含停用機：各表單自行 filter（啟用＋已綁定殘留），避免無法取消勾選
 		const result = await deviceApi.getDevices({
 			type_code: "access_control",
-			...enabledDeviceQuery(),
-			limit: 100,
+			limit: 200,
 		})
 		accessControlDevices.value = result.devices || []
 	} catch (error) {
