@@ -33,7 +33,7 @@ export const supportsGroupCardsDashboardLayout = (opts: {
 	cameraMode?: string | null
 }): boolean => {
 	const source = String(opts.dataSource ?? "").trim()
-	if (source === "yscp" || source === "access_control") return true
+	if (source === "yscp" || source === "access_control" || source === "soyal") return true
 	if (source === "isapi_camera") {
 		return String(opts.cameraMode ?? "").trim() === "face_recognition"
 	}

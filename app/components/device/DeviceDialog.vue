@@ -512,7 +512,85 @@
 								</template>
 							</template>
 
-							<template v-if="deviceTypeCode === 'access_control'">
+							<template v-if="deviceTypeCode === 'access_control' && isSoyalLinkCategorySelected">
+								<label class="flex flex-col gap-2 text-sm text-white/80 2xl:gap-2.5 2xl:text-base">
+									<span>TCP-Link 主機<span class="required-mark">*</span></span>
+									<input
+										v-model="accessControlConfig.host"
+										type="text"
+										required
+										class="form-input"
+										placeholder="例如：192.168.1.10"
+										aria-label="701ServerSQL 主機位址"
+									/>
+								</label>
+								<label class="flex flex-col gap-2 text-sm text-white/80 2xl:gap-2.5 2xl:text-base">
+									<span>端口（預設 1631）</span>
+									<input
+										v-model.number="accessControlConfig.port"
+										type="number"
+										min="1"
+										max="65535"
+										class="form-input"
+										placeholder="1631"
+										aria-label="701ServerSQL TCP-Link 端口"
+									/>
+								</label>
+								<label class="flex flex-col gap-2 text-sm text-white/80 2xl:gap-2.5 2xl:text-base">
+									<span>登入帳號<span class="required-mark">*</span></span>
+									<input
+										v-model="accessControlConfig.loginUser"
+										type="text"
+										required
+										class="form-input"
+										placeholder="701ServerSQL 登入帳號"
+										aria-label="701ServerSQL 登入帳號"
+									/>
+								</label>
+								<label class="flex flex-col gap-2 text-sm text-white/80 2xl:gap-2.5 2xl:text-base">
+									<span>Area（0–15）</span>
+									<input
+										v-model.number="accessControlConfig.area"
+										type="number"
+										min="0"
+										max="15"
+										class="form-input"
+										placeholder="0"
+										aria-label="701 輪詢 Area"
+									/>
+								</label>
+								<div class="grid grid-cols-2 gap-3">
+									<label class="flex flex-col gap-2 text-sm text-white/80 2xl:gap-2.5 2xl:text-base">
+										<span>站號起</span>
+										<input
+											v-model.number="accessControlConfig.nodeStart"
+											type="number"
+											min="1"
+											max="254"
+											class="form-input"
+											placeholder="1"
+											aria-label="701 站號起"
+										/>
+									</label>
+									<label class="flex flex-col gap-2 text-sm text-white/80 2xl:gap-2.5 2xl:text-base">
+										<span>站號迄</span>
+										<input
+											v-model.number="accessControlConfig.nodeEnd"
+											type="number"
+											min="1"
+											max="254"
+											class="form-input"
+											placeholder="1"
+											aria-label="701 站號迄"
+										/>
+									</label>
+								</div>
+								<p class="text-xs text-white/50 2xl:text-sm">
+									站號／門點為虛擬節點（對齊 NVR 通道），不另建子設備。
+								</p>
+							</template>
+
+							<template v-else-if="deviceTypeCode === 'access_control'">
 								<label class="flex flex-col gap-2 text-sm text-white/80 2xl:gap-2.5 2xl:text-base">
 									<span>主機位址<span class="required-mark">*</span></span>
 									<input
@@ -661,6 +739,7 @@ import {
 	CAMERA_MODEL_CATEGORY_NVR,
 	CAMERA_MODEL_CATEGORY_OPTIONS
 } from "~/utils/cameraModelCategories";
+import { isSoyalLinkCategory } from "~/utils/soyalLinkDevice";
 import { validateDeviceFormForSave } from "~/utils/deviceFormValidation";
 
 interface Props {
@@ -729,6 +808,13 @@ const isNvrCameraCategory = computed(
 	() =>
 		props.deviceTypeCode === "camera" && cameraCategoryCode.value === CAMERA_MODEL_CATEGORY_NVR
 );
+const isSoyalLinkCategorySelected = computed(() => {
+	if (props.deviceTypeCode !== "access_control") return false;
+	const fromModel = selectedDeviceModel.value?.category_code;
+	if (isSoyalLinkCategory(fromModel)) return true;
+	if (accessControlConfig.is_soyal_link === true) return true;
+	return isSoyalLinkCategory(props.editingDevice?.model_category_code);
+});
 const showCameraPassword = ref(false);
 
 const cameraCategoryOptions = computed(() => [
@@ -797,7 +883,12 @@ const accessControlConfig = reactive<AccessControlDeviceConfig>({
 	host: "",
 	port: 80,
 	username: "",
-	password: ""
+	password: "",
+	is_soyal_link: false,
+	loginUser: "",
+	area: 0,
+	nodeStart: 1,
+	nodeEnd: 1
 });
 
 const nvrConfig = reactive({
@@ -892,6 +983,20 @@ const inheritFromModel = () => {
 	} else if (props.deviceTypeCode === "sensor" && sensorConfig.protocol === "modbus") {
 		if (model.port != null) sensorConfig.port = model.port;
 		if (model.unit_id != null) sensorConfig.unitId = model.unit_id;
+	} else if (props.deviceTypeCode === "access_control") {
+		const soyal = isSoyalLinkCategory(model.category_code);
+		accessControlConfig.is_soyal_link = soyal;
+		if (soyal) {
+			if (model.port != null) accessControlConfig.port = model.port;
+			else if (!accessControlConfig.port) accessControlConfig.port = 1631;
+			if (accessControlConfig.area == null) accessControlConfig.area = 0;
+			if (!accessControlConfig.nodeStart) accessControlConfig.nodeStart = 1;
+			if (!accessControlConfig.nodeEnd) {
+				accessControlConfig.nodeEnd = accessControlConfig.nodeStart;
+			}
+		} else if (!accessControlConfig.port) {
+			accessControlConfig.port = 80;
+		}
 	}
 };
 
@@ -974,7 +1079,13 @@ const resetForm = () => {
 
 	accessControlConfig.host = "";
 	accessControlConfig.port = 80;
+	accessControlConfig.username = "";
 	accessControlConfig.password = "";
+	accessControlConfig.is_soyal_link = false;
+	accessControlConfig.loginUser = "";
+	accessControlConfig.area = 0;
+	accessControlConfig.nodeStart = 1;
+	accessControlConfig.nodeEnd = 1;
 	showAccessControlPassword.value = false;
 
 	nvrConfig.host = "";
@@ -1045,7 +1156,12 @@ const createModeHasContent = computed(() => {
 			if (c.protocol === "mqtt") return !!c.connection_string;
 			return false;
 		}
-		if (c.type === "access_control") return !!(c.host && c.password);
+		if (c.type === "access_control") {
+			if (isSoyalLinkCategorySelected.value) {
+				return !!(c.host && String(c.loginUser || c.username || "").trim());
+			}
+			return !!(c.host && c.password);
+		}
 		return false;
 	})();
 	return nameFilled || modelSelected || configFilled;
@@ -1178,10 +1294,24 @@ const loadConfigFromDevice = (device: Device) => {
 		case "sensor":
 			Object.assign(sensorConfig, device.config);
 			break;
-		case "access_control":
+		case "access_control": {
 			Object.assign(accessControlConfig, device.config);
 			accessControlConfig.password = "";
+			const ac = device.config as AccessControlDeviceConfig;
+			accessControlConfig.is_soyal_link =
+				ac.is_soyal_link === true || isSoyalLinkCategory(device.model_category_code);
+			accessControlConfig.loginUser =
+				String(ac.loginUser || ac.username || "").trim() || "";
+			accessControlConfig.area = Number.isFinite(Number(ac.area)) ? Number(ac.area) : 0;
+			accessControlConfig.nodeStart =
+				Number(ac.nodeStart) > 0 ? Number(ac.nodeStart) : 1;
+			accessControlConfig.nodeEnd =
+				Number(ac.nodeEnd) > 0 ? Number(ac.nodeEnd) : accessControlConfig.nodeStart;
+			if (accessControlConfig.is_soyal_link && !accessControlConfig.port) {
+				accessControlConfig.port = 1631;
+			}
 			break;
+		}
 	}
 };
 
@@ -1289,14 +1419,39 @@ const getCurrentConfig = (): DeviceConfig => {
 			const { unitId, ...rest } = sensorConfig;
 			return { ...rest, ...(unitId != null && { unitId }) };
 		}
-		case "access_control":
+		case "access_control": {
+			if (isSoyalLinkCategorySelected.value) {
+				const login = String(accessControlConfig.loginUser || "").trim();
+				return {
+					type: "access_control",
+					host: accessControlConfig.host,
+					port: accessControlConfig.port || 1631,
+					username: login,
+					password: "",
+					is_soyal_link: true,
+					loginUser: login,
+					area: Number.isFinite(Number(accessControlConfig.area))
+						? Math.trunc(Number(accessControlConfig.area))
+						: 0,
+					nodeStart:
+						Number(accessControlConfig.nodeStart) > 0
+							? Math.trunc(Number(accessControlConfig.nodeStart))
+							: 1,
+					nodeEnd:
+						Number(accessControlConfig.nodeEnd) > 0
+							? Math.trunc(Number(accessControlConfig.nodeEnd))
+							: 1
+				};
+			}
 			return {
 				type: "access_control",
 				host: accessControlConfig.host,
 				port: accessControlConfig.port || 80,
 				username: "admin",
-				password: accessControlConfig.password
+				password: accessControlConfig.password,
+				is_soyal_link: false
 			};
+		}
 		default:
 			throw new Error(`未知的設備類型: ${props.deviceTypeCode}`);
 	}
@@ -1333,7 +1488,11 @@ const handleSubmit = () => {
 		nvrPort: 80,
 		nvrRtspPort: nvrConfig.rtsp_port,
 		nvrUsername: nvrConfig.username,
-		nvrPassword: nvrConfig.password
+		nvrPassword: nvrConfig.password,
+		isSoyalLink: isSoyalLinkCategorySelected.value,
+		soyalHost: accessControlConfig.host,
+		soyalLoginUser: accessControlConfig.loginUser,
+		soyalPort: accessControlConfig.port
 	});
 	if (validationError) {
 		localErrorMessage.value = validationError;

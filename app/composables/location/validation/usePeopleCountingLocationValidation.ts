@@ -8,7 +8,10 @@ import type { Device } from "~/types/device";
 import { isNvrCamera } from "~/utils/nvrWebUrl";
 import { useLocationValidation } from "~/composables/location/validation/useBaseValidation"
 import { useModuleRegistry } from "~/composables/core/useModuleRegistry"
-import { resolvePeopleCountingDataSource } from "~/utils/peopleCountingDataSource"
+import {
+	resolvePeopleCountingDataSource,
+	type PeopleCountingDataSource,
+} from "~/utils/peopleCountingDataSource"
 import { isFaceRecognitionCameraMode } from "~/utils/peopleCountingCameraMode"
 
 export interface PeopleCountingLocationValidationResult {
@@ -26,19 +29,21 @@ export function usePeopleCountingLocationValidation() {
 	 */
 	const validatePersonGroupIds = (
 		personGroupIds: number[] | undefined | null,
-		dataSource?: "yscp" | "access_control" | "isapi_camera"
+		dataSource?: PeopleCountingDataSource
 	): string | null => {
-		// access_control / isapi_camera：不需要 personGroupIds（允許 undefined / null）
-		if (dataSource === "access_control" || dataSource === "isapi_camera") {
-			if (personGroupIds == null) return null
-		}
+		const skipRequiredGroups =
+			dataSource === "access_control" ||
+			dataSource === "isapi_camera" ||
+			dataSource === "soyal"
+		// access_control / isapi_camera / soyal：不需要 personGroupIds（允許 undefined / null）
+		if (skipRequiredGroups && personGroupIds == null) return null
 
 		if (!Array.isArray(personGroupIds)) {
 			return "人員群組格式不正確"
 		}
 
-		if (dataSource === "access_control" || dataSource === "isapi_camera") {
-			// 門禁設備/攝影機：選填，若有填則驗證格式
+		if (skipRequiredGroups) {
+			// 門禁設備/攝影機/701：選填，若有填則驗證格式
 			if (personGroupIds.length === 0) return null
 		} else {
 			// YSCP：至少需要一個
@@ -128,6 +133,20 @@ export function usePeopleCountingLocationValidation() {
 			const entrySet = new Set(entryIds)
 			for (const id of exitIds) {
 				if (entrySet.has(id)) errors.push("入口與出口請勿選擇同一設備")
+			}
+		} else if (dataSource === "soyal") {
+			const hostId = location.entrySoyalDeviceId ?? location.exitSoyalDeviceId
+			if (!hostId) errors.push("請選擇 701 主機")
+			if (!Number(location.entrySoyalNode) || Number(location.entrySoyalNode) < 1) {
+				errors.push("請填寫入口站號")
+			}
+			if (!Number(location.exitSoyalNode) || Number(location.exitSoyalNode) < 1) {
+				errors.push("請填寫出口站號")
+			}
+			const entryKey = `${hostId}:${location.entrySoyalArea}:${location.entrySoyalNode}:${location.entrySoyalDoor}`
+			const exitKey = `${hostId}:${location.exitSoyalArea}:${location.exitSoyalNode}:${location.exitSoyalDoor}`
+			if (hostId && entryKey === exitKey) {
+				errors.push("入口與出口請選擇不同 Area／站號／門")
 			}
 		} else if (dataSource === "isapi_camera") {
 			if (isFaceRecognitionCameraMode(location.cameraMode)) {

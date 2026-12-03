@@ -349,6 +349,7 @@ const accessSync = useLocationAccessSync({
 	toast: {
 		success: (m: string) => showToast("success", m),
 		error: (m: string) => showToast("error", m),
+		warning: (m: string) => showToast("warning", m),
 	},
 	handleApiError,
 	canDeviceSync: canResyncAccessDevices,

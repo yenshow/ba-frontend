@@ -119,6 +119,23 @@
 															>›</span
 														>
 													</button>
+													<button
+														v-else-if="isSoyalLinkDevice(device)"
+														type="button"
+														class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-white/30 text-white/80 transition-colors hover:bg-white/10"
+														:aria-expanded="expandedSoyalId === device.id"
+														:aria-label="
+															expandedSoyalId === device.id ? '收合站號' : '展開站號'
+														"
+														@click="handleToggleSoyalNodes(device.id)"
+													>
+														<span
+															class="inline-block transition-transform"
+															:class="expandedSoyalId === device.id ? 'rotate-90' : ''"
+															aria-hidden="true"
+															>›</span
+														>
+													</button>
 													<span>{{ device.name }}</span>
 												</div>
 											</td>
@@ -255,6 +272,63 @@
 												</ul>
 											</td>
 										</tr>
+										<tr
+											v-if="isSoyalLinkDevice(device) && expandedSoyalId === device.id"
+											class="border-b border-white/10 bg-white/[0.03]"
+										>
+											<td :colspan="deviceTableColspan" class="px-4 py-3 text-left">
+												<p
+													v-if="soyalNodesLoading"
+													class="text-sm text-white/60 2xl:text-base"
+												>
+													載入站號中…
+												</p>
+												<p
+													v-else-if="soyalNodesError"
+													class="text-sm text-red-300 2xl:text-base"
+												>
+													{{ soyalNodesError }}
+												</p>
+												<div
+													v-else-if="soyalNodes.length === 0"
+													class="text-sm text-white/50 2xl:text-base"
+												>
+													此 701 主機目前無站號資料
+												</div>
+												<ul
+													v-else
+													class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:gap-3"
+												>
+													<li
+														v-for="n in soyalNodes"
+														:key="`${device.id}-${n.area}-${n.node}`"
+														class="flex min-h-[4.5rem] flex-col justify-between gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-left text-base text-white/90 2xl:min-h-[5rem] 2xl:px-4 2xl:py-3 2xl:text-lg"
+													>
+														<div class="min-w-0">
+															<p class="truncate font-medium">
+																Area {{ n.area }}／站號 {{ n.node }}
+															</p>
+															<p class="mt-0.5 text-sm text-white/55 2xl:text-base">
+																Main 門
+																{{ n.main?.door == null ? "—" : n.main.door ? "開" : "關" }}
+																／ WG 門
+																{{ n.wg?.door == null ? "—" : n.wg.door ? "開" : "關" }}
+															</p>
+														</div>
+														<span
+															:class="[
+																'self-start rounded-full px-2 py-0.5 text-sm 2xl:px-3 2xl:py-1 2xl:text-base',
+																n.online
+																	? 'bg-green-500/30 text-green-100'
+																	: 'bg-white/15 text-white/60',
+															]"
+														>
+															{{ n.online ? "線上" : "離線" }}
+														</span>
+													</li>
+												</ul>
+											</td>
+										</tr>
 									</template>
 								</tbody>
 							</table>
@@ -335,6 +409,11 @@ import AsyncPanel from "~/components/common/AsyncPanel.vue";
 import { formatDate } from "~/utils/dateUtils";
 import { formatCameraHostPort, formatDeviceHostPort, parseCameraRtspUrl } from "~/utils/cameraRtspUtils";
 import { isNvrCamera } from "~/utils/nvrWebUrl";
+import { isSoyalLinkDevice } from "~/utils/soyalLinkDevice";
+import {
+	useSoyalDeviceApi,
+	type SoyalVirtualNode
+} from "~/composables/systems/devices/useSoyalDeviceApi";
 import { useDataLoader } from "~/composables/monitoring/useDataLoader";
 import { useToast } from "~/composables/core/useToast";
 import { useErrorHandler } from "~/composables/core/useErrorHandler";
@@ -364,6 +443,7 @@ const canWriteDevice = computed(() =>
 );
 const deviceApi = useDeviceApi();
 const nvrApi = useNvrApi();
+const soyalApi = useSoyalDeviceApi();
 const toast = useToast();
 const { handleError: handleApiError } = useErrorHandler();
 const { setupDeviceListeners, removeDeviceListeners } = useDeviceWebSocket();
@@ -372,6 +452,11 @@ const expandedNvrId = ref<number | null>(null);
 const nvrChannels = ref<NvrVirtualChannel[]>([]);
 const nvrChannelsLoading = ref(false);
 const nvrChannelsError = ref<string | null>(null);
+
+const expandedSoyalId = ref<number | null>(null);
+const soyalNodes = ref<SoyalVirtualNode[]>([]);
+const soyalNodesLoading = ref(false);
+const soyalNodesError = ref<string | null>(null);
 
 const deviceTableColspan = computed(() => {
 	let n = 6; // name, model, config/ip, status, date, ops
@@ -387,6 +472,8 @@ const handleToggleNvrChannels = async (nvrId: number) => {
 		nvrChannelsError.value = null;
 		return;
 	}
+	expandedSoyalId.value = null;
+	soyalNodes.value = [];
 	expandedNvrId.value = nvrId;
 	nvrChannelsLoading.value = true;
 	nvrChannelsError.value = null;
@@ -398,6 +485,33 @@ const handleToggleNvrChannels = async (nvrId: number) => {
 			handleApiError(error, "載入 NVR 通道失敗") || "載入 NVR 通道失敗";
 	} finally {
 		nvrChannelsLoading.value = false;
+	}
+};
+
+const handleToggleSoyalNodes = async (deviceId: number) => {
+	if (expandedSoyalId.value === deviceId) {
+		expandedSoyalId.value = null;
+		soyalNodes.value = [];
+		soyalNodesError.value = null;
+		return;
+	}
+	expandedNvrId.value = null;
+	nvrChannels.value = [];
+	expandedSoyalId.value = deviceId;
+	soyalNodesLoading.value = true;
+	soyalNodesError.value = null;
+	soyalNodes.value = [];
+	try {
+		const result = await soyalApi.listNodes(deviceId);
+		soyalNodes.value = result.nodes;
+		if (result.error) {
+			soyalNodesError.value = result.error;
+		}
+	} catch (error) {
+		soyalNodesError.value =
+			handleApiError(error, "載入 701 站號失敗") || "載入 701 站號失敗";
+	} finally {
+		soyalNodesLoading.value = false;
 	}
 };
 
@@ -592,6 +706,9 @@ const switchTab = (tabCode: DeviceTypeCode) => {
 	expandedNvrId.value = null;
 	nvrChannels.value = [];
 	nvrChannelsError.value = null;
+	expandedSoyalId.value = null;
+	soyalNodes.value = [];
+	soyalNodesError.value = null;
 
 	activeTab.value = tabCode;
 	resetPage();

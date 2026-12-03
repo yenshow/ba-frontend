@@ -196,11 +196,12 @@ import {
 	isFaceRecognitionCameraMode,
 	type PeopleCountingCameraMode,
 } from "~/utils/peopleCountingCameraMode"
+import type { PeopleCountingDataSource } from "~/utils/peopleCountingDataSource"
 import { ENTRY_EXIT_DASHBOARD_LOGS_PAGE_SIZE } from "~/utils/entryExitTimeRange"
 
 interface Props {
 	logs: PeopleCountingLog[]
-	dataSource?: "yscp" | "access_control" | "isapi_camera"
+	dataSource?: PeopleCountingDataSource
 	/** isapi_camera：人臉模式欄位語意同門禁（人員群組），人流模式才標「分區」 */
 	cameraMode?: PeopleCountingCameraMode | string | null
 	/** 攝影機模式：套用地點表單勾選的欄位 */

@@ -1,3 +1,4 @@
+import type { UnifiedLocation } from "~/types/location";
 import type { VehicleAccessDataSource } from "~/types/vehicleAccess";
 
 const isYscpStored = (raw: VehicleAccessDataSource | string | undefined) =>
@@ -7,6 +8,17 @@ export const shouldHideVehicleAccessWhenYscpOff = (
 	raw: VehicleAccessDataSource | string | undefined,
 	yscpEnabled: boolean
 ) => !yscpEnabled && isYscpStored(raw);
+
+/** 區域 PUT merge：YSCP 關閉時省略隱藏車輛地點（勿送回後端重驗） */
+export const shouldOmitVehicleAccessLocationFromZoneSave = (
+	loc: Pick<UnifiedLocation, "systems">,
+	yscpEnabled: boolean
+): boolean => {
+	const va = loc.systems?.find((s) => s.systemType === "vehicle_access");
+	if (!va) return false;
+	const src = (va.config as { dataSource?: string } | undefined)?.dataSource;
+	return shouldHideVehicleAccessWhenYscpOff(src, yscpEnabled);
+};
 
 export const isVehicleAccessLocationVisible = (
 	raw: VehicleAccessDataSource | string | undefined,

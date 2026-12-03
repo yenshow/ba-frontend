@@ -22,7 +22,10 @@ import {
 import { normalizeLogDisplayColumns } from "~/utils/peopleCountingLogColumns"
 import { normalizePeopleCountingCameraMode } from "~/utils/peopleCountingCameraMode"
 import { useModuleRegistry } from "~/composables/core/useModuleRegistry"
-import { isPeopleCountingLocationVisible } from "~/utils/peopleCountingDataSource"
+import {
+	isPeopleCountingLocationVisible,
+	type PeopleCountingDataSource,
+} from "~/utils/peopleCountingDataSource"
 
 /** 完整報表單次上限（與後端 ENTRY_EXIT_MAX_RECORDS 一致） */
 export { ENTRY_EXIT_FULL_REPORT_LIMIT as PEOPLE_COUNTING_FULL_REPORT_LIMIT } from "~/utils/entryExitTimeRange"
@@ -50,7 +53,7 @@ export const usePeopleCountingApi = () => {
 					sites: Array<{
 						id: number
 						name: string
-						dataSource?: "yscp" | "access_control" | "isapi_camera"
+						dataSource?: PeopleCountingDataSource
 						cameraMode?: "people_counting" | "face_recognition"
 						entryCount: number
 						exitCount: number
@@ -169,7 +172,7 @@ export const usePeopleCountingApi = () => {
 				sites: Array<{
 					id: number
 					name: string
-					dataSource?: "yscp" | "access_control" | "isapi_camera"
+					dataSource?: PeopleCountingDataSource
 					cameraMode?: "people_counting" | "face_recognition"
 					entryCount: number
 					exitCount: number

@@ -254,7 +254,9 @@ const buildXlsxBlob = (sheets: XlsxSheetSpec[]): Blob => {
 		...sheetFiles,
 	])
 
-	return new Blob([zip], {
+	const zipBytes = new Uint8Array(zip.byteLength)
+	zipBytes.set(zip)
+	return new Blob([zipBytes], {
 		type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 	})
 }

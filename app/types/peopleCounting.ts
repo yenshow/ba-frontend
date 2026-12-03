@@ -14,8 +14,8 @@ export interface PeopleCountingLocation {
 	personGroupIds?: number[] // 對應的 person_group.id 列表（YSCP）
 	entryDoorIds?: number[] // 入口設備 IDs（YSCP）
 	exitDoorIds?: number[] // 出口設備 IDs（YSCP）
-	/** 資料來源：yscp（預設）/ access_control / isapi_camera */
-	dataSource?: "yscp" | "access_control" | "isapi_camera"
+	/** 資料來源：yscp（預設）/ access_control / isapi_camera / soyal */
+	dataSource?: "yscp" | "access_control" | "isapi_camera" | "soyal"
 	/** 本系統門禁設備 IDs（dataSource 為 access_control 時使用） */
 	entryDeviceIds?: number[]
 	exitDeviceIds?: number[]
@@ -41,11 +41,7 @@ export interface PeopleCountingLocation {
 	preferRegion?: boolean
 	/** 進出紀錄表格顯示欄位（順序固定，僅控制顯示與否） */
 	logDisplayColumns?: string[]
-	/**
-	 * 主畫面排版（YSOS）：
-	 * - events_groups：進出紀錄＋人員群組（預設）
-	 * - group_cards：群組篩選＋人員卡片（對齊時段簽到）
-	 */
+	/** 主畫面排版（Construction） */
 	dashboardLayout?: "events_groups" | "group_cards"
 	/** 人臉辨識：比對準確度下限（0–100，預設 50） */
 	faceSimilarityThreshold?: number
@@ -54,6 +50,24 @@ export interface PeopleCountingLocation {
 		entry?: string
 		exit?: string
 		current?: string
+	}
+	entrySoyalDeviceId?: number | null
+	exitSoyalDeviceId?: number | null
+	entrySoyalArea?: number
+	entrySoyalNode?: number
+	entrySoyalDoor?: number
+	entrySoyalIoBank?: "Main" | "WG"
+	exitSoyalArea?: number
+	exitSoyalNode?: number
+	exitSoyalDoor?: number
+	exitSoyalIoBank?: "Main" | "WG"
+	/** @deprecated */
+	soyalLink?: {
+		enabled?: boolean
+		area?: number
+		node?: number
+		door?: number
+		ioBank?: "Main" | "WG"
 	}
 
 	// 業務統計信息（來自業務 API）

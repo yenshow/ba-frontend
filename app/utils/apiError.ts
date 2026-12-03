@@ -708,10 +708,10 @@ export const resolveUserFacingApiError = (
 
 /** 解析 API 錯誤為使用者可見字串（供開啟中的表單／dialog 使用） */
 export const resolveFormApiError = (error: unknown, fallback: string): string => {
-	// 人員驗證失敗時後端 message 即業務原因（如「尚有人員無法刪除」），優於 prefix 通用句／fallback
+	// *_VALIDATION_FAILED 後端 message 即業務原因，優於 prefix 通用句／fallback
 	if (error instanceof ApiRequestError) {
 		const orig = clipText(error.originalMessage)
-		if (error.backendCode === "PERSONNEL_VALIDATION_FAILED" && orig) return orig
+		if (error.backendCode?.endsWith("_VALIDATION_FAILED") && orig) return orig
 	}
 	return resolveUserFacingCatchMessage(error, fallback)
 }

@@ -107,11 +107,6 @@ export default defineNuxtConfig({
 		providers: {
 			// 使用內建提供者處理本地圖片
 			ipx: {}
-		},
-		// 預設圖片設定
-		defaults: {
-			loading: "lazy",
-			format: "webp"
 		}
 	},
 

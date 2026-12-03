@@ -201,6 +201,15 @@ export interface AccessControlDeviceConfig extends DeviceConfigBase {
 	port?: number;
 	username: string;
 	password: string;
+	/** 701ServerSQL TCP-Link 主機（對齊 category soyal_701） */
+	is_soyal_link?: boolean;
+	/** TCP-Link 登入帳號（與 username 同步） */
+	loginUser?: string;
+	/** 輪詢 Area（預設 0） */
+	area?: number;
+	/** 站號起迄（虛擬節點，不建子設備） */
+	nodeStart?: number;
+	nodeEnd?: number;
 }
 
 /** 視訊對講（VIS）：管理中心主機／室內機／門口機 */

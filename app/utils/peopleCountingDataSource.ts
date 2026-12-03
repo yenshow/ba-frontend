@@ -1,6 +1,10 @@
 import type { PeopleCountingSystemConfig, UnifiedLocation } from "~/types/location"
 
-export type PeopleCountingDataSource = "yscp" | "access_control" | "isapi_camera"
+export type PeopleCountingDataSource =
+	| "yscp"
+	| "access_control"
+	| "isapi_camera"
+	| "soyal"
 
 const isYscpStored = (raw: PeopleCountingDataSource | string | undefined) =>
 	raw === "yscp" || raw === undefined || raw === ""
@@ -36,7 +40,9 @@ export const shouldShowUnifiedLocationWhenYscpOff = (
 export const storedPeopleCountingDataSource = (
 	raw: PeopleCountingDataSource | string | undefined
 ): PeopleCountingDataSource => {
-	if (raw === "access_control" || raw === "isapi_camera") return raw
+	if (raw === "access_control" || raw === "isapi_camera" || raw === "soyal") {
+		return raw
+	}
 	return "yscp"
 }
 
@@ -55,12 +61,28 @@ export const filterPeopleCountingLocationsForSave = <T extends { dataSource?: st
 ): T[] =>
 	filterPeopleCountingZoneLocations(locations, yscpEnabled).map(({ location }) => location)
 
+/** 區域 PUT merge：YSCP 關閉時省略隱藏人流地點（勿送回後端重驗） */
+export const shouldOmitPeopleCountingLocationFromZoneSave = (
+	loc: Pick<UnifiedLocation, "systems">,
+	yscpEnabled: boolean
+): boolean => {
+	const pc = loc.systems?.find((s) => s.systemType === "people_counting")
+	if (!pc) return false
+	const cfg = pc.config as PeopleCountingSystemConfig | undefined
+	return shouldHidePeopleCountingWhenYscpOff(cfg?.dataSource, yscpEnabled)
+}
+
 export const resolvePeopleCountingDataSource = (
 	raw: PeopleCountingDataSource | string | undefined,
 	yscpEnabled: boolean
 ): PeopleCountingDataSource => {
 	if (raw === "yscp" && !yscpEnabled) return "access_control"
-	if (raw === "access_control" || raw === "isapi_camera" || raw === "yscp") {
+	if (
+		raw === "access_control" ||
+		raw === "isapi_camera" ||
+		raw === "yscp" ||
+		raw === "soyal"
+	) {
 		return raw
 	}
 	return yscpEnabled ? "yscp" : "access_control"
