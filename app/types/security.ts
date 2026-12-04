@@ -59,6 +59,8 @@ export interface SecurityLocation {
 	entryDelaySec?: number
 	/** 離開延遲秒數（僅 delay） */
 	exitDelaySec?: number
+	/** 門禁／讀卡警報自動結案秒數（10–600；預設 60） */
+	accessAlertResolveSec?: number
 }
 
 export interface SecurityZone {

@@ -169,6 +169,21 @@
 					至少需要選擇一台門禁機或讀卡機
 				</p>
 			</div>
+			<label :class="fieldLabelClass">
+				<span>門禁警報自動結案（秒）</span>
+				<input
+					v-model.number="accessAlertResolveSec"
+					type="number"
+					min="10"
+					max="600"
+					class="form-input-small"
+					aria-label="門禁警報自動結案秒數"
+					@blur="handleChange"
+				/>
+				<span class="text-xs text-white/50 2xl:text-sm"
+					>10–600 秒，預設 60；同點位 DI 恢復也會結案</span
+				>
+			</label>
 		</div>
 	</div>
 </template>
@@ -249,12 +264,18 @@ const dataSource = ref<SecurityDataSource>(resolveSecurityDataSource(props.locat
 const armingMode = ref<SecurityArmingMode>(resolveArmingMode(props.location))
 const entryDelaySec = ref(Number(props.location.entryDelaySec ?? 30))
 const exitDelaySec = ref(Number(props.location.exitDelaySec ?? 60))
+const accessAlertResolveSec = ref(
+	Number(props.location.accessAlertResolveSec ?? 60)
+)
 const deviceIdString = ref("")
 const runningAddress = ref(0)
 const runningType = ref<DiDo>("DI")
 
 const usesDi = computed(() => securityDataSourceUsesDi(dataSource.value))
 const usesAccess = computed(() => securityDataSourceUsesAccess(dataSource.value))
+
+const clampAccessAlertResolveSec = (raw: unknown) =>
+	Math.min(600, Math.max(10, Math.floor(Number(raw) || 60)))
 
 const controllerDevices = computed(() =>
 	props.devices.filter((d) => d.type_code === "controller" || !d.type_code),
@@ -352,6 +373,9 @@ watch(
 		armingMode.value = resolveArmingMode(next)
 		entryDelaySec.value = Number(next.entryDelaySec ?? 30)
 		exitDelaySec.value = Number(next.exitDelaySec ?? 60)
+		accessAlertResolveSec.value = clampAccessAlertResolveSec(
+			next.accessAlertResolveSec ?? 60
+		)
 		syncDiFieldsFromLocation(localLocation.value)
 	},
 	{ immediate: true, deep: true }
@@ -371,6 +395,9 @@ const handleChange = () => {
 		armingMode: armingMode.value,
 		entryDelaySec: Math.min(300, Math.max(0, Math.floor(Number(entryDelaySec.value) || 0))),
 		exitDelaySec: Math.min(600, Math.max(0, Math.floor(Number(exitDelaySec.value) || 0))),
+		accessAlertResolveSec: clampAccessAlertResolveSec(
+			accessAlertResolveSec.value
+		),
 	}
 
 	if (usesDi.value && next.deviceId && next.deviceId > 0) {

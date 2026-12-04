@@ -78,20 +78,23 @@
 							</button>
 						</header>
 
-						<form class="grid grid-cols-2 gap-4 2xl:gap-6" @submit.prevent>
+						<p v-if="saveError" ref="saveErrorElement" class="form-error-text" role="alert" tabindex="-1">
+							{{ saveError }}
+						</p>
+
+						<form class="grid grid-cols-2 gap-4 2xl:gap-6" novalidate @submit.prevent="requestSave">
 							<label
 								v-if="dialog.mode === 'create'"
 								class="flex flex-col gap-2 text-base text-white/80"
 							>
 								<span>事件類型<span class="required-mark">*</span></span>
-								<div :class="{ 'pointer-events-none opacity-50': dialogBusy }">
-									<FilterDropdown
-										v-model="dialog.form.eventType"
-										:options="createEventTypeOptions"
-										text-size="text-sm 2xl:text-base"
-										@update:model-value="handleDialogEventTypeChanged"
-									/>
-								</div>
+								<FilterDropdown
+									:disabled="dialogBusy"
+									v-model="dialog.form.eventType"
+									:options="createEventTypeOptions"
+									text-size="text-sm 2xl:text-base"
+									@update:model-value="handleDialogEventTypeChanged"
+								/>
 								<p class="text-xs text-white/50 2xl:text-sm">
 									每種事件類型僅能設定一組對接；已設定的類型不在列表中。
 								</p>
@@ -141,12 +144,14 @@
 									:class="{ 'pointer-events-none opacity-50': dialogBusy }"
 								>
 									<FilterDropdown
+										:disabled="dialogBusy"
 										v-model="pushTimeHour"
 										:options="DAILY_TIME_HOUR_OPTIONS"
 										text-size="text-sm 2xl:text-base"
 									/>
 									<span class="shrink-0 text-white/70" aria-hidden="true">:</span>
 									<FilterDropdown
+										:disabled="dialogBusy"
 										v-model="pushTimeMinute"
 										:options="DAILY_TIME_MINUTE_OPTIONS"
 										text-size="text-sm 2xl:text-base"
@@ -177,6 +182,7 @@
 									/>
 									<div class="w-28 shrink-0">
 										<FilterDropdown
+											:disabled="dialogBusy"
 											v-model="dialog.form.pushIntervalUnit"
 											:options="pushIntervalUnitOptions"
 											text-size="text-sm 2xl:text-base"
@@ -190,14 +196,13 @@
 
 							<label class="flex flex-col gap-2 text-base text-white/80">
 								<span>資料庫類型<span class="required-mark">*</span></span>
-								<div :class="{ 'pointer-events-none opacity-50': dialogBusy }">
-									<FilterDropdown
-										v-model="dialog.form.dbType"
-										:options="DB_SYNC_DB_TYPE_OPTIONS"
-										text-size="text-sm 2xl:text-base"
-										@update:model-value="handleDbTypeChanged"
-									/>
-								</div>
+								<FilterDropdown
+									:disabled="dialogBusy"
+									v-model="dialog.form.dbType"
+									:options="DB_SYNC_DB_TYPE_OPTIONS"
+									text-size="text-sm 2xl:text-base"
+									@update:model-value="handleDbTypeChanged"
+								/>
 							</label>
 
 							<label class="flex flex-col gap-2 text-base text-white/80">
@@ -282,13 +287,12 @@
 								class="col-span-2 flex flex-col gap-2 text-base text-white/80"
 							>
 								<span>匯出粒度</span>
-								<div :class="{ 'pointer-events-none opacity-50': dialogBusy }">
-									<FilterDropdown
-										v-model="dialog.form.grain"
-										:options="exportMode.options"
-										text-size="text-sm 2xl:text-base"
-									/>
-								</div>
+								<FilterDropdown
+									:disabled="dialogBusy"
+									v-model="dialog.form.grain"
+									:options="exportMode.options"
+									text-size="text-sm 2xl:text-base"
+								/>
 							</label>
 
 							<div class="col-span-2 flex flex-col gap-2">
@@ -388,6 +392,7 @@
 											}"
 										>
 											<FilterDropdown
+												:disabled="dialogBusy"
 												v-model="dialog.form.mappings[field.key].format"
 												:options="getFormatOptionsForField(field)"
 												text-size="text-sm 2xl:text-base"
@@ -402,10 +407,9 @@
 								<button type="button" class="btn-secondary" @click="handleCloseDialog">取消</button>
 								<div class="flex-1"></div>
 								<button
-									type="button"
+									type="submit"
 									class="btn-primary"
 									:disabled="dialogBusy"
-									@click="requestSave"
 								>
 									{{ isSaving ? "儲存中…" : "儲存" }}
 								</button>
@@ -466,6 +470,7 @@ const {
 	isTesting,
 	isDeletingEventType,
 	loadError,
+	saveError,
 	formDisabled,
 	dialogBusy,
 	actionLabel,
@@ -497,9 +502,15 @@ const {
 } = useExternalDatabaseSyncForm()
 
 const requestSave = () => {
+	if (dialogBusy.value || showConfirmDialog.value) return
 	confirmAction.value = "save"
 	openSaveConfirmDialog(confirmDialog.show)
 }
+
+const saveErrorElement = ref<HTMLElement | null>(null)
+watch(saveError, (error) => {
+	if (error) saveErrorElement.value?.focus()
+}, { flush: "post" })
 
 const confirmDeleteConfig = (cfg: SyncConfig) => {
 	confirmAction.value = "delete"

@@ -376,7 +376,10 @@ const isIsapiCamera = computed(() => selectedLocation.value?.dataSource === "isa
 const isCameraFaceRecognition = computed(
 	() => isIsapiCamera.value && isFaceRecognitionCameraMode(selectedLocation.value?.cameraMode)
 )
-const isAccessControl = computed(() => selectedLocation.value?.dataSource === "access_control")
+const isAccessControl = computed(() => {
+	const ds = selectedLocation.value?.dataSource
+	return ds === "access_control" || ds === "soyal"
+})
 const showAccessManageDialog = ref(false)
 
 const openAccessManageDialog = () => {

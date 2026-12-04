@@ -49,6 +49,18 @@ const buildRolesById = (location: PeopleCountingLocation | null | undefined) => 
 	}
 	for (const raw of location?.entryDeviceIds ?? []) push(raw, "entry")
 	for (const raw of location?.exitDeviceIds ?? []) push(raw, "exit")
+	// 701：共用主機；依進出門點綁定標角色（可同時為進出）
+	if (location?.dataSource === "soyal") {
+		const hostId =
+			location.entrySoyalDeviceId ?? location.exitSoyalDeviceId ?? null
+		if (hostId != null) {
+			const hasEntry = Number(location.entrySoyalNode) >= 1
+			const hasExit = Number(location.exitSoyalNode) >= 1
+			if (hasEntry) push(hostId, "entry")
+			if (hasExit) push(hostId, "exit")
+			if (!hasEntry && !hasExit) push(hostId, "entry")
+		}
+	}
 	return rolesById
 }
 

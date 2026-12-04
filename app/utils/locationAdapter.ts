@@ -886,6 +886,7 @@ export function unifiedToSecurityZone(
 					armingMode: cfg.armingMode ?? "immediate",
 					entryDelaySec: cfg.entryDelaySec,
 					exitDelaySec: cfg.exitDelaySec,
+					accessAlertResolveSec: cfg.accessAlertResolveSec,
 				} as import("~/types/security").SecurityLocation,
 			]
 		}),
@@ -991,6 +992,7 @@ export function securityLocationToUnified(
 					armingMode: location.armingMode ?? "immediate",
 					entryDelaySec: location.entryDelaySec,
 					exitDelaySec: location.exitDelaySec,
+					accessAlertResolveSec: location.accessAlertResolveSec,
 				} satisfies SecuritySystemConfig,
 			},
 		],

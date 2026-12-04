@@ -78,55 +78,55 @@
 							</button>
 						</header>
 
-						<form class="grid grid-cols-2 gap-4 2xl:gap-6" @submit.prevent>
-							<label class="flex flex-col gap-2 text-base text-white/80">
+						<p v-if="saveError" ref="saveErrorElement" class="form-error-text" role="alert" tabindex="-1">
+							{{ saveError }}
+						</p>
+
+						<form class="grid grid-cols-2 gap-4 2xl:gap-6" novalidate @submit.prevent="requestSaveDialog">
+							<label class="flex flex-col gap-2 text-base text-white/80" v-if="dialog.mode === 'create'">
 								<span>事件類型<span class="required-mark">*</span></span>
-								<div
-									:class="{
-										'pointer-events-none opacity-50': dialogBusy || dialog.mode === 'edit',
-									}"
-								>
-									<FilterDropdown
-										v-model="dialog.form.eventType"
-										:options="eventTypeOptions"
-										text-size="text-sm 2xl:text-base"
-										@update:model-value="handleEventTypeChanged"
-									/>
-								</div>
+								<FilterDropdown
+									v-model="dialog.form.eventType"
+									:disabled="dialogBusy"
+									:options="eventTypeOptions"
+									text-size="text-sm 2xl:text-base"
+									@update:model-value="handleEventTypeChanged"
+								/>
 							</label>
+							<div v-else class="flex flex-col gap-2 text-base text-white/80">
+								<span>事件類型</span>
+								<p class="form-input-small">{{ eventTypeLabel(dialog.form.eventType) }}</p>
+							</div>
 
 							<label class="flex flex-col gap-2 text-base text-white/80">
 								<span>排程頻率<span class="required-mark">*</span></span>
-								<div :class="{ 'pointer-events-none opacity-50': dialogBusy }">
-									<FilterDropdown
-										v-model="dialog.form.scheduleFreq"
-										:options="scheduleFreqOptions"
-										text-size="text-sm 2xl:text-base"
-										@update:model-value="handleScheduleFreqChanged"
-									/>
-								</div>
+								<FilterDropdown
+									:disabled="dialogBusy"
+									v-model="dialog.form.scheduleFreq"
+									:options="scheduleFreqOptions"
+									text-size="text-sm 2xl:text-base"
+									@update:model-value="handleScheduleFreqChanged"
+								/>
 							</label>
 
 							<label v-if="showWeekday" class="flex flex-col gap-2 text-base text-white/80">
 								<span>星期<span class="required-mark">*</span></span>
-								<div :class="{ 'pointer-events-none opacity-50': dialogBusy }">
-									<FilterDropdown
-										v-model="dialog.form.scheduleDay"
-										:options="WEEKDAY_OPTIONS"
-										text-size="text-sm 2xl:text-base"
-									/>
-								</div>
+								<FilterDropdown
+									:disabled="dialogBusy"
+									v-model="dialog.form.scheduleDay"
+									:options="WEEKDAY_OPTIONS"
+									text-size="text-sm 2xl:text-base"
+								/>
 							</label>
 
 							<label v-if="showMonthDay" class="flex flex-col gap-2 text-base text-white/80">
 								<span>日期<span class="required-mark">*</span></span>
-								<div :class="{ 'pointer-events-none opacity-50': dialogBusy }">
-									<FilterDropdown
-										v-model="dialog.form.scheduleDay"
-										:options="MONTH_DAY_OPTIONS"
-										text-size="text-sm 2xl:text-base"
-									/>
-								</div>
+								<FilterDropdown
+									:disabled="dialogBusy"
+									v-model="dialog.form.scheduleDay"
+									:options="MONTH_DAY_OPTIONS"
+									text-size="text-sm 2xl:text-base"
+								/>
 							</label>
 
 							<label class="flex flex-col gap-2 text-base text-white/80">
@@ -136,12 +136,14 @@
 									:class="{ 'pointer-events-none opacity-50': dialogBusy }"
 								>
 									<FilterDropdown
+										:disabled="dialogBusy"
 										v-model="exportTimeHour"
 										:options="DAILY_TIME_HOUR_OPTIONS"
 										text-size="text-sm 2xl:text-base"
 									/>
 									<span class="shrink-0 text-white/70" aria-hidden="true">:</span>
 									<FilterDropdown
+										:disabled="dialogBusy"
 										v-model="exportTimeMinute"
 										:options="DAILY_TIME_MINUTE_OPTIONS"
 										text-size="text-sm 2xl:text-base"
@@ -175,20 +177,18 @@
 										placeholder="AcsRecord_Record"
 										required
 									/>
-									<div :class="{ 'pointer-events-none opacity-50': dialogBusy }">
-										<FilterDropdown
-											v-model="dialog.form.dateFormat"
-											:options="DATE_FORMAT_OPTIONS"
-											text-size="text-sm 2xl:text-base"
-										/>
-									</div>
-									<div :class="{ 'pointer-events-none opacity-50': dialogBusy }">
-										<FilterDropdown
-											v-model="dialog.form.timeFormat"
-											:options="TIME_FORMAT_OPTIONS"
-											text-size="text-sm 2xl:text-base"
-										/>
-									</div>
+									<FilterDropdown
+										:disabled="dialogBusy"
+										v-model="dialog.form.dateFormat"
+										:options="DATE_FORMAT_OPTIONS"
+										text-size="text-sm 2xl:text-base"
+									/>
+									<FilterDropdown
+										:disabled="dialogBusy"
+										v-model="dialog.form.timeFormat"
+										:options="TIME_FORMAT_OPTIONS"
+										text-size="text-sm 2xl:text-base"
+									/>
 								</div>
 							</div>
 
@@ -199,25 +199,23 @@
 								>
 									<label class="flex flex-col gap-2">
 										<span>檔案格式</span>
-										<div :class="{ 'pointer-events-none opacity-50': dialogBusy }">
-											<FilterDropdown
-												v-model="dialog.form.outputFormat"
-												:options="OUTPUT_FORMAT_OPTIONS"
-												text-size="text-sm 2xl:text-base"
-												@update:model-value="handleOutputFormatChanged"
-											/>
-										</div>
+										<FilterDropdown
+											:disabled="dialogBusy"
+											v-model="dialog.form.outputFormat"
+											:options="OUTPUT_FORMAT_OPTIONS"
+											text-size="text-sm 2xl:text-base"
+											@update:model-value="handleOutputFormatChanged"
+										/>
 									</label>
 
 									<label class="flex flex-col gap-2">
 										<span>儲存方式</span>
-										<div :class="{ 'pointer-events-none opacity-50': dialogBusy }">
-											<FilterDropdown
-												v-model="dialog.form.storageType"
-												:options="STORAGE_TYPE_OPTIONS"
-												text-size="text-sm 2xl:text-base"
-											/>
-										</div>
+										<FilterDropdown
+											:disabled="dialogBusy"
+											v-model="dialog.form.storageType"
+											:options="STORAGE_TYPE_OPTIONS"
+											text-size="text-sm 2xl:text-base"
+										/>
 									</label>
 
 									<label
@@ -373,13 +371,12 @@
 								class="col-span-2 flex flex-col gap-2 text-base text-white/80"
 							>
 								<span>{{ filterLabel("grain", "匯出粒度") }}</span>
-								<div :class="{ 'pointer-events-none opacity-50': dialogBusy }">
-									<FilterDropdown
-										v-model="dialog.form.grain"
-										:options="exportMode.options"
-										text-size="text-sm 2xl:text-base"
-									/>
-								</div>
+								<FilterDropdown
+									:disabled="dialogBusy"
+									v-model="dialog.form.grain"
+									:options="exportMode.options"
+									text-size="text-sm 2xl:text-base"
+								/>
 							</label>
 
 							<template v-if="filterKind === 'operational'">
@@ -509,6 +506,7 @@
 											}"
 										>
 											<FilterDropdown
+												:disabled="dialogBusy"
 												v-model="dialog.form.fieldConfigs[field.key].format"
 												:options="getFormatOptionsForField(field)"
 												text-size="text-sm 2xl:text-base"
@@ -523,10 +521,9 @@
 								<button type="button" class="btn-secondary" @click="handleCloseDialog">取消</button>
 								<div class="flex-1"></div>
 								<button
-									type="button"
+									type="submit"
 									class="btn-primary"
 									:disabled="dialogBusy"
-									@click="requestSaveDialog"
 								>
 									{{ isSaving ? "儲存中…" : "儲存" }}
 								</button>
@@ -587,6 +584,7 @@ const {
 	isLoading,
 	isSaving,
 	loadError,
+	saveError,
 	isDeletingId,
 	dialog,
 	dialogBusy,
@@ -628,9 +626,15 @@ const {
 } = useRecordExportRulesForm()
 
 const requestSaveDialog = () => {
+	if (dialogBusy.value || showConfirmDialog.value) return
 	confirmAction.value = "save"
 	openSaveConfirmDialog(confirmDialog.show)
 }
+
+const saveErrorElement = ref<HTMLElement | null>(null)
+watch(saveError, (error) => {
+	if (error) saveErrorElement.value?.focus()
+}, { flush: "post" })
 
 const confirmDeleteRule = (rule: RuleListItem) => {
 	confirmAction.value = "delete"

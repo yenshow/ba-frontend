@@ -31,7 +31,7 @@
 						</div>
 						<h2 class="text-3xl text-white">歡迎使用</h2>
 					</div>
-					<form @submit.prevent="handleLogin" class="space-y-6">
+					<form novalidate @submit.prevent="handleLogin" class="space-y-6">
 						<div>
 							<label class="text-md mb-2 block text-white/80" :for="accountInputId">帳號</label>
 							<div class="group relative">

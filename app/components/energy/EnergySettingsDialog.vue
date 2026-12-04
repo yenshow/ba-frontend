@@ -4,6 +4,7 @@ import type { Device, SensorDeviceConfig, SensorDeviceModelConfig } from "~/type
 import { useEnergyApi } from "~/composables/systems/energy/useEnergyApi"
 import { useDeviceApi } from "~/composables/systems/devices/useDeviceApi"
 import { useToast } from "~/composables/core/useToast"
+import { resolveFormApiError } from "~/utils/apiError"
 import {
 	getEnergyUsageSystemLabel,
 	type EnergyUsageSystemKey,
@@ -61,6 +62,7 @@ const toast = useToast()
 const saving = ref(false)
 const loading = ref(false)
 const loadError = ref<string | null>(null)
+const saveError = ref<string | null>(null)
 const form = ref<EnergySettingsConfig | null>(null)
 const sensorDevices = ref<SensorDeviceRow[]>([])
 const titleId = "energy-settings-dialog-title"
@@ -103,6 +105,7 @@ const sanitizeConfig = (raw: EnergySettingsConfig): EnergySettingsConfig => {
 const load = async () => {
 	loading.value = true
 	loadError.value = null
+	saveError.value = null
 	activeSection.value = "devices"
 	try {
 		const settings = await api.getSettings()
@@ -147,8 +150,7 @@ const load = async () => {
 		form.value = null
 		sensorDevices.value = []
 		billPreview.value = null
-		loadError.value = err instanceof Error ? err.message : "載入能源設定失敗"
-		toast.error(loadError.value)
+		loadError.value = resolveFormApiError(err, "載入能源設定失敗")
 	} finally {
 		loading.value = false
 	}
@@ -174,7 +176,8 @@ const handleRestoreTariff = () => {
 }
 
 const handleSave = async () => {
-	if (!form.value) return
+	if (!form.value || saving.value) return
+	saveError.value = null
 	saving.value = true
 	try {
 		const payload = sanitizeConfig(form.value)
@@ -183,7 +186,7 @@ const handleSave = async () => {
 		emit("saved")
 		handleClose()
 	} catch (err: unknown) {
-		toast.error(err instanceof Error ? err.message : "儲存失敗")
+		saveError.value = resolveFormApiError(err, "儲存能源設定失敗")
 	} finally {
 		saving.value = false
 	}
@@ -226,6 +229,8 @@ watch(
 							&times;
 						</button>
 					</header>
+
+					<p v-if="saveError" class="form-error-text shrink-0" role="alert">{{ saveError }}</p>
 
 					<div
 						v-if="form"
@@ -662,7 +667,8 @@ watch(
 						</div>
 					</div>
 					<div v-else class="space-y-3 py-8 text-center text-white/60">
-						<p>{{ loading ? "載入設定中…" : loadError || "尚無設定資料" }}</p>
+						<p v-if="loadError" role="alert">{{ loadError }}</p>
+						<p v-else>{{ loading ? "載入設定中…" : "尚無設定資料" }}</p>
 						<button
 							v-if="loadError && !loading"
 							type="button"

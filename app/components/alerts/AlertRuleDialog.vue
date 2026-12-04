@@ -22,9 +22,15 @@
 						</button>
 					</header>
 
+					<p v-if="localErrorMessage || errorMessage" class="form-error-text shrink-0 mr-7 2xl:mr-8" role="alert">
+						{{ localErrorMessage || errorMessage }}
+					</p>
+
 					<form
 						class="show-scrollbar flex flex-1 flex-col gap-4 overflow-y-auto pb-4 pr-7 2xl:gap-6 2xl:pb-6 2xl:pr-8"
-						@submit.prevent
+						novalidate
+						@submit.prevent="handleSubmit"
+						:id="alertRuleFormId"
 					>
 						<label class="flex flex-col gap-2 text-sm text-white/80 2xl:gap-2.5 2xl:text-base">
 							<span>系統<span class="required-mark">*</span></span>
@@ -729,10 +735,6 @@
 								}}</span>
 							</label>
 						</label>
-
-						<p v-if="localErrorMessage || errorMessage" class="form-error-text">
-							{{ localErrorMessage || errorMessage }}
-						</p>
 						<p
 							v-if="smtpTestFeedback.message"
 							class="text-sm 2xl:text-base"
@@ -750,10 +752,9 @@
 						</button>
 						<div class="flex-1"></div>
 						<button
-							type="button"
+							type="submit" :form="alertRuleFormId"
 							class="btn-primary"
 							:disabled="isSubmitting"
-							@click="handleSubmit"
 						>
 							{{ isSubmitting ? "處理中..." : editingRule ? "儲存變更" : "建立警報" }}
 						</button>
@@ -866,6 +867,8 @@ interface IntegrationsDraft {
 		repeat_max_send_count: number
 	}
 }
+
+const alertRuleFormId = useId()
 
 const props = withDefaults(defineProps<Props>(), {
 	isSubmitting: false,
@@ -1907,6 +1910,7 @@ const handleEmailSmtpTestClick = async () => {
 }
 
 const handleSubmit = () => {
+	if (props.isSubmitting) return
 	localErrorMessage.value = ""
 	smtpTestFeedback.ok = false
 	smtpTestFeedback.message = ""

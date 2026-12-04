@@ -70,18 +70,24 @@
 						</button>
 					</header>
 
+					<p v-if="formErrorText && mainTab === 'profile'" class="form-error-text shrink-0" role="alert">
+						{{ formErrorText }}
+					</p>
+
 					<div class="show-scrollbar min-h-0 flex-1 overflow-y-auto pe-1">
 					<form
 						v-show="mainTab === 'profile'"
 						class="grid grid-cols-2 gap-4 2xl:gap-6"
-						@submit.prevent
+						novalidate
+						@submit.prevent="handleSubmit"
+						@input="clearValidationError"
 					>
 						<div
-							v-if="!hasAccessControlDevices"
+							v-if="canCaptureFromDevice && !hasAccessControlDevices"
 							class="col-span-2 rounded-lg border border-white/20 bg-white/5 p-3 text-xs text-white/70 2xl:text-sm"
 							role="status"
 						>
-							尚無可用的門禁設備（請先到設備管理建立 type_code=access_control 的設備）
+							如需從設備讀取資料，請先在設備管理新增門禁設備。
 						</div>
 
 						<div class="flex flex-col gap-2 text-sm text-white/80 2xl:text-base">
@@ -133,7 +139,7 @@
 									</div>
 								</div>
 
-								<div class="flex items-center gap-3 pt-3">
+								<div v-if="canShowCaptureActions" class="flex items-center gap-3 pt-3">
 									<div class="w-full md:max-w-[240px]">
 										<FilterDropdown
 											v-model="localCaptureDeviceIdString"
@@ -174,6 +180,15 @@
 									required
 									class="form-input-small"
 								/>
+								<p
+									v-if="visibleValidationError?.section === 'name'"
+									ref="validationErrorElement"
+									class="form-error-text-inline"
+									role="alert"
+									tabindex="-1"
+								>
+									{{ visibleValidationError.message }}
+								</p>
 							</label>
 
 							<label class="flex flex-col gap-2 text-base text-white/80">
@@ -186,6 +201,15 @@
 									:readonly="isEditingPerson"
 									:title="isEditingPerson ? '建立後無法修改 ID' : undefined"
 								/>
+								<p
+									v-if="visibleValidationError?.section === 'employee-no'"
+									ref="validationErrorElement"
+									class="form-error-text-inline"
+									role="alert"
+									tabindex="-1"
+								>
+									{{ visibleValidationError.message }}
+								</p>
 							</label>
 						</div>
 
@@ -214,6 +238,15 @@
 								placeholder="未分組"
 								text-size="text-sm 2xl:text-base"
 							/>
+							<p
+								v-if="visibleValidationError?.section === 'group'"
+								ref="validationErrorElement"
+								class="form-error-text-inline"
+								role="alert"
+								tabindex="-1"
+							>
+								{{ visibleValidationError.message }}
+							</p>
 						</label>
 
 						<label
@@ -237,7 +270,7 @@
 						</datalist>
 
 						<div class="col-span-2 flex flex-col gap-2 text-sm text-white/80 2xl:text-base">
-							<p>有效期限</p>
+							<p>門禁有效期限</p>
 							<div class="space-y-3 rounded-xl border border-white/10 bg-white/5 p-3">
 								<label class="relative inline-flex cursor-pointer items-center">
 									<input
@@ -260,7 +293,7 @@
 											type="date"
 											required
 											class="form-input-small"
-											aria-label="有效期限起始日"
+											aria-label="門禁有效期限起始日"
 										/>
 									</label>
 									<label class="flex flex-col gap-2 text-sm text-white/80 2xl:text-base">
@@ -270,7 +303,7 @@
 											type="date"
 											required
 											class="form-input-small"
-											aria-label="有效期限結束日"
+											aria-label="門禁有效期限結束日"
 										/>
 									</label>
 								</div>
@@ -289,17 +322,17 @@
 										@add="handleAddCardTab"
 									/>
 									<IconTrashButton
-										v-if="state.accessControl.cardItems.value.length > 1"
+										v-if="state.accessControl.cardItems.value.length > 1 || activeCardItem?.cardNo.trim()"
 										size="md"
 										button-class="flex-shrink-0"
 										title="移除目前卡號"
 										:aria-label="`移除第 ${activeCardTab + 1} 張卡號`"
-										@click="handleRemoveCardTab"
+										@click="clearValidationError(); handleRemoveCardTab()"
 									/>
 								</div>
 							</div>
 							<div class="rounded-xl border border-white/10 bg-white/5 p-3">
-								<div class="flex flex-col gap-2 md:flex-row md:items-center md:gap-3">
+								<div v-if="canShowCaptureActions" class="flex flex-col gap-2 md:flex-row md:items-center md:gap-3">
 									<div class="w-full md:max-w-[240px]">
 										<FilterDropdown
 											v-model="localCardDeviceIdString"
@@ -343,6 +376,16 @@
 								</div>
 
 								<p
+									v-if="visibleValidationError?.section === 'card'"
+									ref="validationErrorElement"
+									class="form-error-text-inline"
+									role="alert"
+									tabindex="-1"
+								>
+									{{ visibleValidationError.message }}
+								</p>
+
+								<p
 									v-if="cardErrorText"
 									class="form-error-text-inline"
 									role="alert"
@@ -368,17 +411,17 @@
 										@add="handleAddFingerTab"
 									/>
 									<IconTrashButton
-										v-if="state.accessControl.fingerPrintItems.value.length > 1"
+										v-if="state.accessControl.fingerPrintItems.value.length > 1 || activeFingerItem?.fingerData.trim()"
 										size="md"
 										button-class="flex-shrink-0"
 										title="移除目前指紋"
 										:aria-label="`移除第 ${activeFingerTab + 1} 筆指紋`"
-										@click="handleRemoveFingerTab"
+										@click="clearValidationError(); handleRemoveFingerTab()"
 									/>
 								</div>
 							</div>
 							<div class="rounded-xl border border-white/10 bg-white/5 p-3">
-								<div class="flex items-center gap-2">
+								<div v-if="canShowCaptureActions" class="flex items-center gap-2">
 									<div class="w-full md:max-w-[240px]">
 										<FilterDropdown
 											v-model="localFingerDeviceIdString"
@@ -407,13 +450,17 @@
 										:aria-label="`第 ${activeFingerTab + 1} 筆指紋模板值`"
 										:readonly="activeFingerItem.source === 'captured'"
 									/>
-									<span
-										v-if="activeFingerItem.source === 'captured'"
-										class="rounded-full bg-cyan-500/20 px-2 py-0.5 text-xs text-cyan-100"
-									>
-										讀取
-									</span>
 								</div>
+
+								<p
+									v-if="visibleValidationError?.section === 'fingerprint'"
+									ref="validationErrorElement"
+									class="form-error-text-inline"
+									role="alert"
+									tabindex="-1"
+								>
+									{{ visibleValidationError.message }}
+								</p>
 
 								<p
 									v-if="fingerPrintErrorText"
@@ -441,12 +488,12 @@
 										@add="handleAddPlateTab"
 									/>
 									<IconTrashButton
-										v-if="state.form.licensePlateItems.length > 1"
+										v-if="state.form.licensePlateItems.length > 1 || activePlateItem?.plateNumber.trim()"
 										size="md"
 										button-class="flex-shrink-0"
 										title="移除目前車牌"
 										:aria-label="`移除第 ${activePlateTab + 1} 筆車牌`"
-										@click="handleRemovePlateTab"
+										@click="clearValidationError(); handleRemovePlateTab()"
 									/>
 								</div>
 							</div>
@@ -475,23 +522,35 @@
 											text-size="text-sm 2xl:text-base"
 										/>
 									</label>
-									<label class="flex flex-col gap-2">
-										<span>開始時間</span>
-										<DateTimeLocal24Input
-											v-model="activePlateItem.effectiveBegin"
-											input-class="form-input-small"
-											:aria-label="`第 ${activePlateTab + 1} 筆開始時間`"
-										/>
-									</label>
-									<label class="flex flex-col gap-2">
-										<span>結束時間</span>
-										<DateTimeLocal24Input
-											v-model="activePlateItem.effectiveEnd"
-											input-class="form-input-small"
-											:aria-label="`第 ${activePlateTab + 1} 筆結束時間`"
-										/>
-									</label>
+									<fieldset class="grid min-w-0 grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2">
+										<legend class="mb-2">車牌有效期間</legend>
+										<label class="flex flex-col gap-2">
+											<span>開始時間</span>
+											<DateTimeLocal24Input
+												v-model="activePlateItem.effectiveBegin"
+												input-class="form-input-small"
+												:aria-label="`第 ${activePlateTab + 1} 筆開始時間`"
+											/>
+										</label>
+										<label class="flex flex-col gap-2">
+											<span>結束時間</span>
+											<DateTimeLocal24Input
+												v-model="activePlateItem.effectiveEnd"
+												input-class="form-input-small"
+												:aria-label="`第 ${activePlateTab + 1} 筆結束時間`"
+											/>
+										</label>
+									</fieldset>
 								</div>
+								<p
+									v-if="visibleValidationError?.section === 'license-plate'"
+									ref="validationErrorElement"
+									class="form-error-text-inline"
+									role="alert"
+									tabindex="-1"
+								>
+									{{ visibleValidationError.message }}
+								</p>
 							</div>
 						</div>
 
@@ -517,18 +576,13 @@
 							</label>
 						</div>
 
-						<p v-if="formErrorText" class="form-error-text col-span-2">
-							{{ formErrorText }}
-						</p>
-
 						<footer class="col-span-2 mt-2 flex gap-3 2xl:gap-4">
 							<button type="button" class="btn-secondary" @click="handleClose">取消</button>
 							<div class="flex-1"></div>
 							<button
-								type="button"
+								type="submit"
 								class="btn-primary"
 								:disabled="isSubmitting"
-								@click="handleSubmit"
 							>
 								{{ isSubmitting ? "處理中..." : isEditingPerson ? "更新" : "建立" }}
 							</button>
@@ -727,6 +781,9 @@ const {
 } = createFormItemTabHandlers(licensePlateItems, activePlateTab, {
 	max: MAX_PERSON_LICENSE_PLATES,
 	createEmpty: createEmptyLicensePlateFormItem,
+	onClearLastItem: () => {
+		licensePlateItems.value[0] = createEmptyLicensePlateFormItem()
+	},
 })
 
 watch(
@@ -738,6 +795,31 @@ watch(
 		activePlateTab.value = 0
 	}
 )
+
+const validationError = computed(() => props.state.ui.validationError.value)
+const validationErrorElement = ref<HTMLElement | null>(null)
+const validationTabs = { card: activeCardTab, fingerprint: activeFingerTab, "license-plate": activePlateTab }
+
+const visibleValidationError = computed(() => {
+	const error = validationError.value
+	if (!error || error.itemIndex == null) return error
+	if (!(error.section in validationTabs)) return null
+	const activeTab = validationTabs[error.section as keyof typeof validationTabs]
+	return activeTab.value === error.itemIndex ? error : null
+})
+
+watch(validationError, async (error) => {
+	if (!error) return
+	if (error.itemIndex != null && error.section in validationTabs) {
+		validationTabs[error.section as keyof typeof validationTabs].value = error.itemIndex
+	}
+	await nextTick()
+	validationErrorElement.value?.focus()
+})
+
+const clearValidationError = () => {
+	props.state.ui.validationError.value = null
+}
 
 const childGroupOptions = computed(() => buildPersonnelChildGroupOptions(props.groupTree || []))
 
@@ -843,7 +925,9 @@ const fingerPrintErrorText = computed(
 )
 
 const handleClose = () => props.state.ui.requestClose()
-const handleSubmit = () => emit("submit")
+const handleSubmit = () => {
+	if (mainTab.value === "profile" && !isSubmitting.value) emit("submit")
+}
 const triggerFaceFileSelect = () => faceFileInputRef.value?.click()
 const handleCaptureFace = () => emit("capture-face")
 

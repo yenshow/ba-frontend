@@ -406,7 +406,7 @@ export const useLocationPlateSync = (params: {
 
 		const maxError = validateLicensePlateFormItems(items)
 		if (maxError) {
-			plateFormError.value = maxError
+			plateFormError.value = maxError.message
 			return false
 		}
 

@@ -109,26 +109,28 @@ const normalizeCardsForSnapshot = (items: PersonCardFormItem[]) =>
 export const cardsJsonForSnapshot = (items: PersonCardFormItem[]): string =>
 	JSON.stringify(normalizeCardsForSnapshot(items));
 
-export const validateCardFormItems = (items: PersonCardFormItem[]): string | null => {
-	const rows = items.filter((row) => !isCardRowEmpty(row));
+export const validateCardFormItems = (items: PersonCardFormItem[]): { message: string; itemIndex?: number } | null => {
+	const rows = items
+		.map((row, itemIndex) => ({ row, itemIndex }))
+		.filter(({ row }) => !isCardRowEmpty(row));
 	if (rows.length > MAX_PERSON_CARDS) {
-		return `卡號最多 ${MAX_PERSON_CARDS} 張`;
+		return { message: `卡號最多 ${MAX_PERSON_CARDS} 張` };
 	}
 	const seen = new Set<string>();
 	for (let i = 0; i < rows.length; i++) {
-		const row = rows[i];
-		const n = i + 1;
+		const { row, itemIndex } = rows[i];
+		const n = itemIndex + 1;
 		const cardNo = row.cardNo.trim();
-		if (!/^\d+$/.test(cardNo)) return `第 ${n} 張卡號：僅允許數字`;
-		if (cardNo.length !== PERSON_CARD_NO_LENGTH) return `第 ${n} 張卡號：須為 10 碼`;
-		if (seen.has(cardNo)) return `第 ${n} 張卡號：卡號不可重複`;
+		if (!/^\d+$/.test(cardNo)) return { message: `第 ${n} 張卡號：僅允許數字`, itemIndex };
+		if (cardNo.length !== PERSON_CARD_NO_LENGTH) return { message: `第 ${n} 張卡號：須為 10 碼`, itemIndex };
+		if (seen.has(cardNo)) return { message: `第 ${n} 張卡號：卡號不可重複`, itemIndex };
 		seen.add(cardNo);
 		if (row.source === "virtual") {
 			if (!isVirtualCardFormat(cardNo)) {
-				return `第 ${n} 張卡號：虛擬卡須為 10 碼且以 9 開頭`;
+				return { message: `第 ${n} 張卡號：虛擬卡須為 10 碼且以 9 開頭`, itemIndex };
 			}
 		} else if (isVirtualCardFormat(cardNo)) {
-			return `第 ${n} 張卡號：請使用「生成卡號」`;
+			return { message: `第 ${n} 張卡號：請使用「生成卡號」`, itemIndex };
 		}
 	}
 	return null;

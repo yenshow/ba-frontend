@@ -41,11 +41,12 @@
 			<template #toolbar>
 				<DeviceSyncStep2Toolbar
 					:description="panelDescription"
-					:warnings-count="syncWarnings.length"
-					:can-resync="canDeviceSync"
-					:is-resync-disabled="isSyncButtonDisabled"
-					:is-resyncing="isCurrentlySyncing"
+					:warnings-count="isSoyalSource ? 0 : syncWarnings.length"
+					:can-resync="isSoyalSource ? canDeviceSync || canEditMembers : canDeviceSync"
+					:is-resync-disabled="isSoyalSource ? isExportingSoyalCards : isSyncButtonDisabled"
+					:is-resyncing="isSoyalSource ? isExportingSoyalCards : isCurrentlySyncing"
 					:resync-aria-label="resyncAriaLabel"
+					:resync-label="resyncLabel"
 					@open-warnings="openWarningsDialog"
 					@resync="handleSync"
 				/>
@@ -64,7 +65,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, toRef } from "vue"
+import { computed, ref, toRef } from "vue"
 import type { Person } from "~/types/personnel"
 import DeviceManageDialogShell from "~/components/personnel/device-sync/DeviceManageDialogShell.vue"
 import DeviceSyncStep2Toolbar from "~/components/personnel/device-sync/DeviceSyncStep2Toolbar.vue"
@@ -73,6 +74,10 @@ import PersonnelSyncCredentialIndicators from "~/components/personnel/PersonnelS
 import PersonnelSyncWarningsDialog from "~/components/personnel/dialogs/PersonnelSyncWarningsDialog.vue"
 import type { useLocationAccessSync } from "~/composables/systems/personnel/useLocationAccessSync"
 import { useLocationDeviceManageDialog } from "~/composables/systems/personnel/useLocationDeviceManageDialog"
+import { usePersonnelApi } from "~/composables/systems/personnel/usePersonnelApi"
+import { useErrorHandler } from "~/composables/core/useErrorHandler"
+import { useToast } from "~/composables/core/useToast"
+import { downloadBlobFile } from "~/utils/csvExport"
 import { buildLocationMemberSyncIndicators } from "~/utils/syncCredentialIcons"
 
 const props = defineProps<{
@@ -93,12 +98,21 @@ const emit = defineEmits<{
 	membersUpdated: []
 }>()
 
+const personnelApi = usePersonnelApi()
+const { handleError } = useErrorHandler()
+const toast = useToast()
+const isExportingSoyalCards = ref(false)
+
 const isCameraSource = computed(() => props.dataSource === "isapi_camera")
+const isSoyalSource = computed(() => props.dataSource === "soyal")
 const isRollCallPurpose = computed(() => props.purpose === "roll_call")
 const dialogTitleText = computed(() =>
 	isRollCallPurpose.value ? "門禁管理（時段簽到）" : "門禁管理",
 )
 const panelDescription = computed(() => {
+	if (isSoyalSource.value) {
+		return "勾選允許進出此地點的人員；套用後寫入平台名單。一般卡請匯出 CSV，再以 701ClientSQL 匯入主機（非 ISAPI 同步）。"
+	}
 	if (isCameraSource.value) {
 		return "勾選允許此地點辨識的人員；套用後名單先寫入平台，再同步人臉至攝影機（撤權須等同步完成）。右側圖示為設備套用狀態。"
 	}
@@ -107,9 +121,11 @@ const panelDescription = computed(() => {
 	}
 	return "勾選允許進出此地點的人員；套用後名單先寫入平台，再同步至設備（撤權須等同步完成）。右側圖示為設備套用狀態。"
 })
-const resyncAriaLabel = computed(() =>
-	isCameraSource.value ? "重新同步此地點至攝影機" : "重新同步此地點至門禁設備",
-)
+const resyncLabel = computed(() => (isSoyalSource.value ? "匯出 701 卡檔" : "重新同步"))
+const resyncAriaLabel = computed(() => {
+	if (isSoyalSource.value) return "匯出 701 一般卡 CSV"
+	return isCameraSource.value ? "重新同步此地點至攝影機" : "重新同步此地點至門禁設備"
+})
 
 const { syncOneLocation } = props.accessSync
 
@@ -160,7 +176,7 @@ const membersListMemoToken = computed(
 )
 
 const syncIndicatorsForPerson = (person: Person) => {
-	if (props.locationId == null) return []
+	if (props.locationId == null || isSoyalSource.value) return []
 	void locationSyncRows.value
 	void props.accessSync.syncCandidatesEpoch?.value
 	void isCurrentlySyncing.value
@@ -186,6 +202,21 @@ const handleApplyMembers = async () => {
 
 const handleSync = async () => {
 	if (props.locationId == null) return
+	if (isSoyalSource.value) {
+		if (isExportingSoyalCards.value) return
+		isExportingSoyalCards.value = true
+		try {
+			const blob = await personnelApi.downloadSoyalCardImport(props.locationId)
+			downloadBlobFile(blob, `soyal-cards-location-${props.locationId}.csv`)
+			toast.success("已匯出 701 一般卡 CSV")
+			emit("synced")
+		} catch (err) {
+			handleError(err, "匯出 701 卡檔失敗")
+		} finally {
+			isExportingSoyalCards.value = false
+		}
+		return
+	}
 	await syncOneLocation(props.locationId)
 	if (props.locationId != null) {
 		await props.accessSync.prepareLocationDialog(props.locationId)

@@ -185,6 +185,8 @@ export type PersonnelApi = {
 	importPersons: (form: FormData) => Promise<ImportResult>
 	downloadImportTemplate: () => Promise<Blob>
 	exportPersons: (params?: GetPersonsParams) => Promise<Blob>
+	/** 701 一般卡 CSV（701ClientSQL 匯入） */
+	downloadSoyalCardImport: (locationId: number) => Promise<Blob>
 
 	// 人員門禁設定（僅存平台；一次寫入）
 	setPersonAccessControlConfig: (
@@ -485,6 +487,13 @@ export const usePersonnelApi = (): PersonnelApi => {
 				: `${PERSONNEL_PREFIX}/export`
 			return requestBlob(path, { timeout: 120000 })
 		},
+		downloadSoyalCardImport: (locationId: number) =>
+			requestBlob(
+				buildPathWithQuery(`${PERSONNEL_PREFIX}/locations/${locationId}/soyal-card-import`, {
+					format: "csv",
+				}),
+				{ timeout: 120000 },
+			),
 
 		setPersonAccessControlConfig: (
 			personId: number,

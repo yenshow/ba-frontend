@@ -29,7 +29,11 @@
 						</button>
 					</header>
 
-					<form class="flex min-h-0 flex-1 flex-col gap-4" @submit.prevent>
+					<p v-if="errorMessage" class="form-error-text shrink-0" role="alert">
+						{{ errorMessage }}
+					</p>
+
+					<form class="flex min-h-0 flex-1 flex-col gap-4" novalidate @submit.prevent="submitForm">
 						<div class="show-scrollbar flex-1 overflow-y-auto">
 							<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 								<label
@@ -37,12 +41,13 @@
 								>
 									<span>類型<span class="required-mark">*</span></span>
 									<FilterDropdown
+										v-if="mode === 'add'"
 										v-model="bindModeModel"
 										:options="LICENSE_PLATE_BIND_MODE_OPTIONS"
 										placeholder="請選擇類型"
-										:class="{ 'pointer-events-none opacity-50': mode === 'modify' }"
 										text-size="text-sm 2xl:text-base"
 									/>
+									<span v-else class="form-input-small">{{ bindModeLabel }}</span>
 								</label>
 
 								<label
@@ -54,7 +59,7 @@
 										v-model="form.bindPersonId"
 										:options="personBindOptions"
 										placeholder="請選擇綁定人員"
-										:class="{ 'pointer-events-none opacity-50': isPersonBindDisabled }"
+										:disabled="isPersonBindDisabled"
 										text-size="text-sm 2xl:text-base"
 									/>
 									<p
@@ -76,7 +81,6 @@
 										required
 										class="form-input-small"
 										placeholder="例如：王小明"
-										aria-required="true"
 										aria-label="臨時車輛姓名"
 									/>
 								</label>
@@ -92,7 +96,6 @@
 										class="form-input-small"
 										placeholder="例如：ABC1234"
 										:disabled="mode === 'modify'"
-										aria-required="true"
 									/>
 								</label>
 								<label
@@ -131,12 +134,10 @@
 							</div>
 						</div>
 
-						<p v-if="errorMessage" class="form-error-text" role="alert">{{ errorMessage }}</p>
-
 						<footer class="mt-2 flex items-center gap-3 border-t border-white/20 pt-4 2xl:gap-4">
 							<button type="button" class="btn-secondary" @click="emit('cancel')">取消</button>
 							<div class="flex-1"></div>
-							<button type="button" class="btn-primary" :disabled="isSaving" @click="emit('save')">
+							<button type="submit" class="btn-primary" :disabled="isSaving">
 								{{ isSaving ? "處理中..." : "儲存" }}
 							</button>
 						</footer>
@@ -173,11 +174,19 @@ const emit = defineEmits<{
 	bindModeChange: [mode: IsapiPlateBindMode]
 }>()
 
+const submitForm = () => {
+	if (!props.isSaving) emit("save")
+}
+
 const isPersonBindDisabled = computed(
 	() =>
 		props.mode === "modify" ||
 		Boolean(props.isLoadingPersonOptions) ||
 		props.personBindOptions.length === 0
+)
+
+const bindModeLabel = computed(() =>
+	LICENSE_PLATE_BIND_MODE_OPTIONS.find(({ value }) => value === form.value.bindMode)?.label
 )
 
 const bindModeModel = computed({

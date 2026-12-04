@@ -148,13 +148,13 @@
 			<p class="mb-3 text-xs text-white/60 2xl:text-sm">
 				人員群組依名單內人員自動顯示；請至門禁管理維護地點名單與設備同步。
 			</p>
-			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+			<div v-if="isapiAccessControlDevices.length === 0" :class="emptyHintClass">
+				請先在設備管理新增門禁設備
+			</div>
+			<div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 				<div :class="fieldLabelClass">
 					<span>入口設備（可複選）<span class="required-mark">*</span></span>
-					<div v-if="isapiAccessControlDevices.length === 0" :class="emptyHintClass">
-						請先在設備管理新增門禁設備
-					</div>
-					<div v-else class="grid grid-cols-2 gap-2">
+					<div class="grid grid-cols-2 gap-2">
 						<label
 							v-for="dev in isapiAccessControlDevices"
 							:key="`ac-entry-${dev.id}`"
@@ -192,10 +192,7 @@
 
 				<div :class="fieldLabelClass">
 					<span>出口設備（可複選）<span class="required-mark">*</span></span>
-					<div v-if="isapiAccessControlDevices.length === 0" :class="emptyHintClass">
-						請先在設備管理新增門禁設備
-					</div>
-					<div v-else class="grid grid-cols-2 gap-2">
+					<div class="grid grid-cols-2 gap-2">
 						<label
 							v-for="dev in isapiAccessControlDevices"
 							:key="`ac-exit-${dev.id}`"
@@ -361,13 +358,13 @@
 					<span class="text-xs text-white/50">未達此準確度的事件將標為失敗，不計入進出統計</span>
 				</label>
 
-				<div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+				<div v-if="isapiCameraDevices.length === 0" :class="emptyHintClass">
+					請先在設備管理新增支援 ISAPI 的攝影機
+				</div>
+				<div v-else class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
 					<div :class="fieldLabelClass">
 						<span>入口攝影機（可複選）<span class="required-mark">*</span></span>
-						<div v-if="isapiCameraDevices.length === 0" :class="emptyHintClass">
-							請先在設備管理新增支援 ISAPI 的攝影機
-						</div>
-						<div v-else class="grid grid-cols-2 gap-2">
+						<div class="grid grid-cols-2 gap-2">
 							<label
 								v-for="dev in isapiCameraDevices"
 								:key="`entry-cam-${dev.id}`"
@@ -395,10 +392,7 @@
 
 					<div :class="fieldLabelClass">
 						<span>出口攝影機（可複選）<span class="required-mark">*</span></span>
-						<div v-if="isapiCameraDevices.length === 0" :class="emptyHintClass">
-							請先在設備管理新增支援 ISAPI 的攝影機
-						</div>
-						<div v-else class="grid grid-cols-2 gap-2">
+						<div class="grid grid-cols-2 gap-2">
 							<label
 								v-for="dev in isapiCameraDevices"
 								:key="`exit-cam-${dev.id}`"

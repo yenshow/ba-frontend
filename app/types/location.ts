@@ -218,6 +218,7 @@ export type SecuritySystemConfig = Pick<
 	| "armingMode"
 	| "entryDelaySec"
 	| "exitDelaySec"
+	| "accessAlertResolveSec"
 >;
 
 /**
