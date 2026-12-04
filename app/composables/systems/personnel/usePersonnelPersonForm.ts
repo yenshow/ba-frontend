@@ -5,6 +5,7 @@ import type {
 	PersonCardFormItem,
 	PersonFingerprintFormItem,
 	PersonLicensePlateFormItem,
+	PersonnelPersonValidationError,
 } from "~/types/personnel"
 import {
 	createEmptyFingerprintFormItem,
@@ -150,6 +151,7 @@ export const usePersonnelPersonForm = (params: {
 	const editingPerson = ref<Person | null>(null)
 	const isSubmitting = ref(false)
 	const errorMessage = ref<string | null>(null)
+	const validationError = ref<PersonnelPersonValidationError | null>(null)
 
 	const personForm = reactive<{
 		employeeNo: string
@@ -629,21 +631,23 @@ export const usePersonnelPersonForm = (params: {
 		cardItems: PersonCardFormItem[]
 		fingerPrintItems: PersonFingerprintFormItem[]
 		personGroupId: string
-	}): string | null => {
-		if (!input.fullName.trim()) return "姓名為必填"
-		if (input.mode === "create" && !input.employeeNo.trim()) return "ID 為必填"
+	}): PersonnelPersonValidationError | null => {
+		if (!input.fullName.trim()) return { section: "name", message: "姓名為必填" }
+		if (input.mode === "create" && !input.employeeNo.trim()) {
+			return { section: "employee-no", message: "ID 為必填" }
+		}
 
 		const licensePlateError = validateLicensePlateFormItems(input.licensePlateItems)
-		if (licensePlateError) return licensePlateError
+		if (licensePlateError) return { section: "license-plate", ...licensePlateError }
 
 		const cardError = validateCardFormItems(input.cardItems)
-		if (cardError) return cardError
+		if (cardError) return { section: "card", ...cardError }
 
 		const fingerprintError = validateFingerprintFormItems(input.fingerPrintItems)
-		if (fingerprintError) return fingerprintError
+		if (fingerprintError) return { section: "fingerprint", message: fingerprintError }
 
 		const parsedGroup = parsePersonGroupIdFromForm(input.personGroupId)
-		if (!parsedGroup.ok) return "群組選擇無效"
+		if (!parsedGroup.ok) return { section: "group", message: "群組選擇無效" }
 
 		return null
 	}
@@ -662,13 +666,13 @@ export const usePersonnelPersonForm = (params: {
 			fingerPrintItems: fingerPrintItems.value,
 			personGroupId: personForm.personGroupId,
 		})
+		validationError.value = formError
+		errorMessage.value = null
 		if (formError) {
-			errorMessage.value = formError
 			return { ok: false as const }
 		}
 
 		isSubmitting.value = true
-		errorMessage.value = null
 		try {
 			const parsedGroup = parsePersonGroupIdFromForm(personForm.personGroupId)
 			const personGroupId = parsedGroup.ok ? parsedGroup.personGroupId : null
@@ -788,6 +792,7 @@ export const usePersonnelPersonForm = (params: {
 		revokeFacePreviewUrl()
 		editingPerson.value = null
 		errorMessage.value = null
+		validationError.value = null
 		personDialogSnapshot.value = null
 		personDialogSection.value = "form"
 		personDialogMainTab.value = "profile"
@@ -823,6 +828,7 @@ export const usePersonnelPersonForm = (params: {
 		faceCropDialogProps: PERSONNEL_FACE_CROP_DIALOG_PROPS,
 		isSubmitting,
 		errorMessage,
+		validationError,
 		hasUnsavedPersonChanges,
 		personChangedFieldsList,
 		requestClosePersonDialog,

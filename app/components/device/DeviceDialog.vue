@@ -30,8 +30,14 @@
 						</div>
 					</header>
 
+					<p v-if="displayErrorMessage" class="form-error-text shrink-0 mr-7 2xl:mr-8" role="alert">
+						{{ displayErrorMessage }}
+					</p>
+
 					<form
-						@submit.prevent
+						novalidate
+						@submit.prevent="handleSubmit"
+						:id="deviceFormId"
 						class="show-scrollbar flex flex-1 flex-col gap-4 overflow-y-auto pb-4 pr-7 2xl:gap-6 2xl:pb-6 2xl:pr-8"
 					>
 						<fieldset :disabled="!canWrite" class="flex min-w-0 flex-col gap-4 border-0 p-0 2xl:gap-6">
@@ -664,10 +670,6 @@
 									</div>
 								</label>
 							</template>
-
-							<p v-if="displayErrorMessage" class="form-error-text">
-								{{ displayErrorMessage }}
-							</p>
 						</fieldset>
 					</form>
 
@@ -675,11 +677,10 @@
 						<button type="button" class="btn-secondary" @click="handleClose">取消</button>
 						<div class="flex-1"></div>
 						<button
-							type="button"
+							type="submit" :form="deviceFormId"
 							class="btn-primary"
 							:class="{ 'cursor-not-allowed opacity-50': editingDevice && !hasUnsavedChanges }"
 							:disabled="!canWrite || isSubmitting || (editingDevice && !hasUnsavedChanges)"
-							@click="handleSubmit"
 						>
 							{{ isSubmitting ? "處理中..." : editingDevice ? "儲存變更" : "建立" }}
 						</button>
@@ -756,6 +757,8 @@ interface Emits {
 	(e: "submit", data: CreateDeviceData | UpdateDeviceData): void;
 	(e: "close"): void;
 }
+
+const deviceFormId = useId()
 
 const props = withDefaults(defineProps<Props>(), {
 	canWrite: false,
@@ -1458,7 +1461,7 @@ const getCurrentConfig = (): DeviceConfig => {
 };
 
 const handleSubmit = () => {
-	if (!props.canWrite) return;
+	if (!props.canWrite || props.isSubmitting || (props.editingDevice && !hasUnsavedChanges.value)) return;
 
 	localErrorMessage.value = null;
 

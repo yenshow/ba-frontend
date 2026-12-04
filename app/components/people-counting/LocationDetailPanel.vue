@@ -64,7 +64,10 @@ const emit = defineEmits<{
 	"update:showDoorPanel": [value: boolean]
 }>()
 
-const isAccessControl = computed(() => props.location.dataSource === "access_control")
+const isAccessControl = computed(() => {
+	const ds = props.location.dataSource
+	return ds === "access_control" || ds === "soyal"
+})
 const isCameraRegionMode = computed(
 	() =>
 		props.location.dataSource === "isapi_camera" &&

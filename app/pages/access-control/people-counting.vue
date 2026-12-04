@@ -413,7 +413,10 @@ const isIsapiCamera = computed(() => selectedLocation.value?.dataSource === "isa
 const isCameraFaceRecognition = computed(
 	() => isIsapiCamera.value && isFaceRecognitionCameraMode(selectedLocation.value?.cameraMode)
 )
-const isAccessControl = computed(() => selectedLocation.value?.dataSource === "access_control")
+const isAccessControl = computed(() => {
+	const ds = selectedLocation.value?.dataSource
+	return ds === "access_control" || ds === "soyal"
+})
 const showAccessManageDialog = ref(false)
 
 const openAccessManageDialog = () => {
@@ -682,9 +685,11 @@ const selectedUnitName = computed(() => {
 })
 
 const handleUnitSelectForUi = async (unitId: number) => {
+	const ds = selectedLocation.value?.dataSource
 	const canOpenRoster =
-		selectedLocation.value?.dataSource === "access_control" ||
-		selectedLocation.value?.dataSource === "yscp" ||
+		ds === "access_control" ||
+		ds === "soyal" ||
+		ds === "yscp" ||
 		isCameraFaceRecognition.value
 	if (!canOpenRoster) return
 	await handleUnitSelect(unitId)

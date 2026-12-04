@@ -20,7 +20,8 @@
 		<div v-if="locationId == null" class="py-12 text-center text-white/60">請先選擇地點</div>
 
 		<div v-else class="flex min-h-0 flex-1 flex-col gap-4">
-			<p v-if="rules.length === 0 && !loading" class="text-sm text-amber-200/90">
+			<p v-if="loadError || saveError" class="form-error-text" role="alert">{{ loadError || saveError }}</p>
+			<p v-else-if="rules.length === 0 && !loading" class="text-sm text-amber-200/90">
 				請先於地點管理新增時段規則（班別）後再排班
 			</p>
 
@@ -293,9 +294,6 @@
 					</section>
 				</div>
 
-				<p v-if="loadError" class="form-error-text mt-3" role="alert">
-					{{ loadError }}
-				</p>
 			</div>
 
 			<footer class="flex flex-wrap items-center justify-between gap-3">
@@ -351,6 +349,7 @@ import { usePersonnelApi } from "~/composables/systems/personnel/usePersonnelApi
 import { usePersonnelCandidateGroupFilter } from "~/composables/systems/personnel/usePersonnelCandidateGroupFilter";
 import { useToast } from "~/composables/core/useToast";
 import { useErrorHandler } from "~/composables/core/useErrorHandler";
+import { resolveFormApiError } from "~/utils/apiError";
 import { FORM_UNSAVED_CLOSE_CONFIRM } from "~/utils/formDialog";
 import { fetchAllPaged } from "~/utils/pagingUtils";
 import { ALL_PERSON_GROUP_FILTER_ID } from "~/utils/personnelUtils";
@@ -469,6 +468,7 @@ const saving = ref(false);
 const importing = ref(false);
 const downloadingTemplate = ref(false);
 const loadError = ref<string | null>(null);
+const saveError = ref<string | null>(null);
 const rules = ref<RollCallRule[]>([]);
 const members = ref<Person[]>([]);
 const rows = ref<RollCallAssignmentRowDraft[]>([]);
@@ -715,6 +715,7 @@ const loadData = async () => {
 	if (!props.locationId) return;
 	loading.value = true;
 	loadError.value = null;
+	saveError.value = null;
 	try {
 		const [rulesRes, memberRows, assignmentsRes] = await Promise.all([
 			rollCallApi.listRules(props.locationId),
@@ -749,15 +750,15 @@ const loadData = async () => {
 		rules.value = [];
 		rows.value = [];
 		syncBaseline();
-		loadError.value = "載入排班資料失敗，請稍後再試";
-		handleApiError(error, "載入排班資料失敗，請稍後再試");
+		loadError.value = resolveFormApiError(error, "載入排班資料失敗，請稍後再試");
 	} finally {
 		loading.value = false;
 	}
 };
 
 const handleSave = async () => {
-	if (!props.locationId) return;
+	if (!props.locationId || !canEdit.value || rows.value.length === 0) return;
+	saveError.value = null;
 	saving.value = true;
 	try {
 		const assignments: Array<{
@@ -786,7 +787,7 @@ const handleSave = async () => {
 		emit("saved");
 		emit("update:modelValue", false);
 	} catch (error) {
-		handleApiError(error, "儲存排班失敗，請稍後再試");
+		saveError.value = resolveFormApiError(error, "儲存排班失敗，請稍後再試");
 	} finally {
 		saving.value = false;
 	}

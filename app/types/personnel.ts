@@ -383,7 +383,14 @@ export type PersonnelPersonCaptureState = {
 	fingerPrintErrorMessage: Ref<string | null>;
 };
 
+export type PersonnelPersonValidationError = {
+	section: "name" | "employee-no" | "group" | "card" | "fingerprint" | "license-plate";
+	message: string;
+	itemIndex?: number;
+};
+
 export type PersonnelPersonDialogUiState = {
+	validationError: Ref<PersonnelPersonValidationError | null>;
 	isSubmitting: Ref<boolean>;
 	errorMessage: Ref<string | null>;
 	facePreviewUrl: ComputedRef<string | null>;

@@ -298,7 +298,8 @@ const locationApi = useRollCallLocationApi();
 const rollCallApi = useRollCallApi();
 const personnelApi = usePersonnelApi();
 const sharedLocationApi = useLocationApi();
-const { showToast } = useToast();
+const toast = useToast();
+const { showToast } = toast;
 const { handleError: handleApiError } = useErrorHandler();
 const confirmDialog = useConfirmDialog();
 const showConfirmDialog = confirmDialog.showDialog;
@@ -306,10 +307,7 @@ const confirmDialogConfig = confirmDialog.config;
 const accessSync = useLocationAccessSync({
 	personnelApi,
 	locationApi: sharedLocationApi,
-	toast: {
-		success: (m: string) => showToast("success", m),
-		error: (m: string) => showToast("error", m)
-	},
+	toast,
 	handleApiError,
 	canDeviceSync: canResyncAccessDevices
 });

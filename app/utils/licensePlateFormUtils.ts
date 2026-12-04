@@ -66,26 +66,27 @@ const isLicensePlateRowEmpty = (row: PersonLicensePlateFormItem): boolean =>
 /** 人員 Dialog 車牌列：未填車牌號視為空白列；有填車牌號者，其餘欄位須完整 */
 export const validateLicensePlateFormItems = (
 	items: PersonLicensePlateFormItem[],
-): string | null => {
-	const rows = items.filter((row) => !isLicensePlateRowEmpty(row));
+): { message: string; itemIndex?: number } | null => {
+	const rows = items
+		.map((row, itemIndex) => ({ row, itemIndex }))
+		.filter(({ row }) => !isLicensePlateRowEmpty(row));
 	if (rows.length > MAX_PERSON_LICENSE_PLATES) {
-		return `車牌最多 ${MAX_PERSON_LICENSE_PLATES} 筆`;
+		return { message: `車牌最多 ${MAX_PERSON_LICENSE_PLATES} 筆` };
 	}
 	for (let i = 0; i < rows.length; i++) {
-		const row = rows[i];
-		const n = i + 1;
-		if (!row.plateNumber.trim()) return `第 ${n} 筆車牌：請填寫車牌`;
+		const { row, itemIndex } = rows[i];
+		const n = itemIndex + 1;
 		if (!row.listType || !VALID_PLATE_LIST_TYPES.has(row.listType)) {
-			return `第 ${n} 筆車牌：請選擇名單類型`;
+			return { message: `第 ${n} 筆車牌：請選擇名單類型`, itemIndex };
 		}
-		if (!row.effectiveBegin?.trim()) return `第 ${n} 筆車牌：請填寫開始時間`;
-		if (!row.effectiveEnd?.trim()) return `第 ${n} 筆車牌：請填寫結束時間`;
+		if (!row.effectiveBegin?.trim()) return { message: `第 ${n} 筆車牌：請填寫開始時間`, itemIndex };
+		if (!row.effectiveEnd?.trim()) return { message: `第 ${n} 筆車牌：請填寫結束時間`, itemIndex };
 		const begin = new Date(row.effectiveBegin);
 		const end = new Date(row.effectiveEnd);
 		if (Number.isNaN(begin.getTime()) || Number.isNaN(end.getTime())) {
-			return `第 ${n} 筆車牌：時間格式無效`;
+			return { message: `第 ${n} 筆車牌：時間格式無效`, itemIndex };
 		}
-		if (end <= begin) return `第 ${n} 筆車牌：結束時間須晚於開始時間`;
+		if (end <= begin) return { message: `第 ${n} 筆車牌：結束時間須晚於開始時間`, itemIndex };
 	}
 	return null;
 };

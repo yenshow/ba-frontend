@@ -163,8 +163,14 @@
 								</div>
 							</header>
 
+							<p v-if="formErrorMessage" class="form-error-text shrink-0 mr-7 2xl:mr-8" role="alert">
+								{{ formErrorMessage }}
+							</p>
+
 							<form
-								@submit.prevent
+								novalidate
+								@submit.prevent="handleFormSubmit"
+								:id="deviceModelFormId"
 								class="show-scrollbar flex flex-1 flex-col gap-4 overflow-y-auto pb-4 pr-7 2xl:gap-6 2xl:pb-6 2xl:pr-8"
 							>
 								<label class="flex flex-col gap-2 text-sm text-white/80 2xl:gap-2.5 2xl:text-base">
@@ -410,10 +416,6 @@
 										</div>
 									</div>
 								</template>
-
-								<p v-if="formErrorMessage" class="form-error-text">
-									{{ formErrorMessage }}
-								</p>
 							</form>
 
 							<footer
@@ -424,13 +426,12 @@
 								</button>
 								<div class="flex-1"></div>
 								<button
-									type="button"
+									type="submit" :form="deviceModelFormId"
 									class="btn-primary"
 									:class="{
 										'cursor-not-allowed opacity-50': editingModel && !formHasUnsavedChanges,
 									}"
 									:disabled="isSubmitting || (editingModel && !formHasUnsavedChanges)"
-									@click="handleFormSubmit"
 								>
 									{{ isSubmitting ? "儲存中…" : editingModel ? "儲存變更" : "建立" }}
 								</button>
@@ -494,6 +495,8 @@ interface Emits {
 	(e: "close"): void
 	(e: "refresh"): void
 }
+
+const deviceModelFormId = useId()
 
 const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
@@ -884,6 +887,7 @@ const openAddForm = () => {
 }
 
 const handleFormSubmit = async () => {
+	if (isSubmitting.value || (editingModel.value && !formHasUnsavedChanges.value)) return
 	isSubmitting.value = true
 	formErrorMessage.value = null
 

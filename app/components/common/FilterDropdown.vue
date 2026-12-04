@@ -1,22 +1,22 @@
 <template>
 	<div ref="dropdownRef" class="filter-dropdown relative w-full min-w-0">
 		<div class="flex min-w-0 items-center gap-2">
-			<input
-				:value="displayValue"
-				readonly
+			<button
+				ref="triggerRef"
+				type="button"
+				:disabled="disabled"
+				:aria-expanded="showDropdown"
+				:aria-controls="showDropdown ? menuId : undefined"
+				:class="['select-filter flex min-w-0 flex-1 items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50', textSize]"
 				@click="toggleDropdown"
-				:class="['select-filter min-w-0 flex-1 cursor-pointer text-center', textSize]"
-				:placeholder="placeholder"
-			/>
-			<svg
-				class="h-5 w-5 flex-shrink-0 cursor-pointer text-white/70"
-				@click="toggleDropdown"
-				fill="none"
-				stroke="currentColor"
-				viewBox="0 0 24 24"
+				@keydown.down.prevent="openFromKeyboard"
+				@keydown.esc="closeFromKeyboard"
 			>
-				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-			</svg>
+				<span class="min-w-0 flex-1 truncate text-center">{{ displayValue }}</span>
+				<svg class="h-5 w-5 shrink-0 text-white/70" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+				</svg>
+			</button>
 		</div>
 
 		<!-- 下拉選單（使用 Teleport 避免被容器裁剪） -->
@@ -25,6 +25,8 @@
 				<div
 					v-if="showDropdown"
 					ref="dropdownMenuRef"
+					:id="menuId"
+					@keydown.esc="closeFromKeyboard"
 					class="fixed z-[9999] rounded-lg border border-white/20 bg-slate-800 shadow-lg"
 					:style="dropdownStyle"
 				>
@@ -34,6 +36,7 @@
 								v-for="option in options"
 								:key="option.value"
 								type="button"
+								:aria-current="isSelected(option.value) ? true : undefined"
 								@click="selectOption(option.value)"
 								:class="[
 									'w-full whitespace-nowrap rounded px-3 py-2 text-center text-white transition-colors',
@@ -63,6 +66,7 @@ interface Props {
 	options: FilterOption[]
 	placeholder?: string
 	textSize?: string
+	disabled?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -74,12 +78,16 @@ const emit = defineEmits<{
 	"update:modelValue": [value: string];
 }>();
 
+const menuId = useId()
+const triggerRef = ref<HTMLButtonElement | null>(null)
 const showDropdown = ref(false);
 const dropdownRef = ref<HTMLElement | null>(null);
 const dropdownMenuRef = ref<HTMLElement | null>(null);
+const positionTick = ref(0)
 
 // 計算下拉選單位置
 const dropdownStyle = computed(() => {
+	positionTick.value
 	if (!dropdownRef.value || !showDropdown.value) {
 		return {};
 	}
@@ -97,9 +105,32 @@ const dropdownStyle = computed(() => {
 });
 
 // 切換下拉選單
-const toggleDropdown = () => {
-	showDropdown.value = !showDropdown.value;
-};
+const openFromKeyboard = async () => {
+	if (props.disabled) return
+	showDropdown.value = true
+	await nextTick()
+	const option = dropdownMenuRef.value?.querySelector<HTMLElement>('[aria-current="true"]')
+		?? dropdownMenuRef.value?.querySelector<HTMLElement>("button")
+	option?.focus()
+}
+
+const toggleDropdown = (event: MouseEvent) => {
+	if (props.disabled) return
+	if (showDropdown.value) showDropdown.value = false
+	else if (event.detail === 0) void openFromKeyboard()
+	else showDropdown.value = true
+}
+
+const closeFromKeyboard = (event: KeyboardEvent) => {
+	if (!showDropdown.value) return
+	event.stopPropagation()
+	showDropdown.value = false
+	triggerRef.value?.focus()
+}
+
+watch(() => props.disabled, (disabled) => {
+	if (disabled) showDropdown.value = false
+})
 
 // 檢查選項是否被選中
 const isSelected = (value: string): boolean => {
@@ -121,16 +152,18 @@ const displayValue = computed(() => {
 
 // 選擇選項
 const selectOption = (value: string) => {
-	emit("update:modelValue", value);
-	showDropdown.value = false;
-};
+	if (props.disabled) return
+	emit("update:modelValue", value)
+	showDropdown.value = false
+	triggerRef.value?.focus()
+}
 
 // 點擊外部關閉下拉選單
 const handleClickOutside = (event: MouseEvent) => {
 	const target = event.target as HTMLElement;
 	if (
 		showDropdown.value &&
-		!target.closest(".filter-dropdown") &&
+		!dropdownRef.value?.contains(target) &&
 		!dropdownMenuRef.value?.contains(target)
 	) {
 		showDropdown.value = false;
@@ -139,13 +172,8 @@ const handleClickOutside = (event: MouseEvent) => {
 
 // 監聽滾動和調整大小，更新位置
 const updatePosition = () => {
-	if (showDropdown.value) {
-		// 觸發重新計算位置（通過響應式更新）
-		nextTick(() => {
-			// 位置會自動通過 computed 更新
-		});
-	}
-};
+	if (showDropdown.value) positionTick.value += 1
+}
 
 onMounted(() => {
 	document.addEventListener("click", handleClickOutside);

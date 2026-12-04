@@ -1,3 +1,4 @@
+import { resolveFormApiError } from "~/utils/apiError"
 import type { ConfirmDialogConfig } from "~/composables/core/useConfirmDialog"
 import { TOAST } from "~/config/toastCatalog"
 import { useApiBase } from "~/composables/core/useApiBase"
@@ -153,6 +154,7 @@ export const useRecordExportRulesForm = () => {
 	const isLoading = ref(true)
 	const isSaving = ref(false)
 	const loadError = ref<string | null>(null)
+	const saveError = ref<string | null>(null)
 	const isDeletingId = ref<number | null>(null)
 
 	const dialog = reactive<{ open: boolean; mode: "create" | "edit"; form: RuleDialogForm }>({
@@ -163,6 +165,7 @@ export const useRecordExportRulesForm = () => {
 
 	const dialogBusy = computed(() => !canAdmin.value || isSaving.value)
 	const formDisabled = computed(() => isLoading.value || !canAdmin.value)
+	watch(() => dialog.open, () => { saveError.value = null })
 	const actionLabel = "新增規則"
 	const eventTypeOptions = computed(() =>
 		buildEventTypeOptions({ availableTypes: eventTypes.value }),
@@ -433,9 +436,10 @@ export const useRecordExportRulesForm = () => {
 	}
 
 	const openSaveConfirmDialog = (show: (config: ConfirmDialogConfig) => void) => {
+		saveError.value = null
 		const validationError = validateDialogForSave()
 		if (validationError) {
-			toast.warning(validationError)
+			saveError.value = validationError
 			return
 		}
 		const name = dialog.form.name.trim() || eventTypeLabel(dialog.form.eventType)
@@ -451,6 +455,7 @@ export const useRecordExportRulesForm = () => {
 	}
 
 	const handleSaveDialog = async () => {
+		if (dialogBusy.value || !dialog.open) return
 		try {
 			isSaving.value = true
 			const filter = buildFilterPayloadFromForm(filterSchema.value, dialog.form)
@@ -495,7 +500,7 @@ export const useRecordExportRulesForm = () => {
 			dialog.open = false
 			await fetchRules()
 		} catch (e) {
-			handleError(e, "儲存失敗")
+			saveError.value = resolveFormApiError(e, "儲存失敗")
 		} finally {
 			isSaving.value = false
 		}
@@ -525,6 +530,7 @@ export const useRecordExportRulesForm = () => {
 		isLoading,
 		isSaving,
 		loadError,
+		saveError,
 		isDeletingId,
 		dialog,
 		dialogBusy,

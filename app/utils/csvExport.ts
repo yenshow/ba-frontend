@@ -23,6 +23,18 @@ export type ExportCsvOptions = {
 	backupStyle?: boolean;
 };
 
+/** 觸發瀏覽器下載既有 Blob（CSV／xlsx 等） */
+export const downloadBlobFile = (blob: Blob, filename: string): void => {
+	const url = URL.createObjectURL(blob);
+	const link = document.createElement("a");
+	link.href = url;
+	link.download = filename;
+	document.body.appendChild(link);
+	link.click();
+	document.body.removeChild(link);
+	URL.revokeObjectURL(url);
+};
+
 /**
  * 將表格資料匯出為 CSV 並觸發下載
  * @param headers 欄位名稱（順序即為 CSV 欄位順序）
@@ -46,14 +58,7 @@ export const exportCsv = (
 	].join("\n");
 	const BOM = "\uFEFF";
 	const blob = new Blob([BOM + csvContent], { type: "text/csv;charset=utf-8;" });
-	const url = URL.createObjectURL(blob);
-	const link = document.createElement("a");
-	link.href = url;
-	link.download = filename;
-	document.body.appendChild(link);
-	link.click();
-	document.body.removeChild(link);
-	URL.revokeObjectURL(url);
+	downloadBlobFile(blob, filename);
 };
 
 /**

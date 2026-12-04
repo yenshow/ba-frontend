@@ -21,7 +21,7 @@ test.describe("Construction 巡頁", () => {
 		await expect(page.locator("main").first()).toBeVisible({ timeout: 30_000 })
 		await expect(
 			page
-				.locator("input.select-filter")
+				.locator(".select-filter")
 				.or(page.getByText("尚無資料"))
 				.or(page.getByText("載入中..."))
 				.first(),

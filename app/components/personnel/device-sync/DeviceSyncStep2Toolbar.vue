@@ -22,10 +22,10 @@
 					:allowed="canResync"
 					:disabled="isResyncDisabled"
 					class="btn-action-emerald"
-					:aria-label="resyncAriaLabel"
+					:aria-label="resyncAriaLabel || resyncLabel"
 					@click="emit('resync')"
 				>
-					重新同步
+					{{ resyncLabel }}
 				</PermissionActionButton>
 			</template>
 			<slot name="actions" />
@@ -36,14 +36,20 @@
 <script setup lang="ts">
 import PermissionActionButton from "~/components/common/PermissionActionButton.vue"
 
-defineProps<{
-	description?: string
-	warningsCount: number
-	canResync: boolean
-	isResyncDisabled?: boolean
-	isResyncing?: boolean
-	resyncAriaLabel?: string
-}>()
+withDefaults(
+	defineProps<{
+		description?: string
+		warningsCount: number
+		canResync: boolean
+		isResyncDisabled?: boolean
+		isResyncing?: boolean
+		resyncAriaLabel?: string
+		resyncLabel?: string
+	}>(),
+	{
+		resyncLabel: "重新同步",
+	},
+)
 
 const emit = defineEmits<{
 	openWarnings: []

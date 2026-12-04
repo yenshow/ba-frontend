@@ -147,7 +147,7 @@
 							</button>
 						</header>
 
-						<form class="flex flex-col gap-4 2xl:gap-6" @submit.prevent>
+						<form class="flex flex-col gap-4 2xl:gap-6" novalidate @submit.prevent="handleSubmit">
 							<fieldset
 								:disabled="!canAdmin"
 								class="flex min-w-0 flex-col gap-4 border-0 p-0 2xl:gap-5"
@@ -158,7 +158,7 @@
 								>
 									<label class="flex flex-col gap-2 text-sm text-white/80 2xl:gap-2.5 2xl:text-base">
 										<span>用戶名</span>
-										<input v-model="formData.username" type="text" required class="form-input" />
+										<input v-model="formData.username" type="text" required autocomplete="username" class="form-input" />
 									</label>
 									<label
 										v-if="!editingUser"
@@ -168,7 +168,8 @@
 										<input
 											v-model="formData.password"
 											type="password"
-											:required="!editingUser"
+											required
+											autocomplete="new-password"
 											minlength="15"
 											class="form-input"
 										/>
@@ -227,7 +228,7 @@
 								</div>
 							</fieldset>
 
-							<p v-if="errorMessage" class="form-error-text mt-4 2xl:mt-5">
+							<p v-if="errorMessage" class="form-error-text mt-4 2xl:mt-5" role="alert">
 								{{ errorMessage }}
 							</p>
 
@@ -237,7 +238,7 @@
 								</button>
 								<div class="flex-1"></div>
 								<PermissionActionButton
-									native-type="button"
+									native-type="submit"
 									:allowed="canAdmin"
 									:disabled="
 										isSubmitting || (!!editingUser && !hasUnsavedChanges)
@@ -248,7 +249,6 @@
 									}"
 									aria-label="儲存用戶"
 									class="btn-primary"
-									@click="handleSubmit"
 								>
 									{{ isSubmitting ? "處理中…" : editingUser ? "更新" : "建立" }}
 								</PermissionActionButton>
@@ -641,6 +641,7 @@ const executeSubmit = async () => {
 }
 
 const handleSubmit = async () => {
+	if (!canAdmin.value || isSubmitting.value || (editingUser.value && !hasUnsavedChanges.value)) return
 	errorMessage.value = null
 	const formError = validateUserFormForSave({
 		username: formData.username,

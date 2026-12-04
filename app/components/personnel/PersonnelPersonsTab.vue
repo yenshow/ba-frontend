@@ -373,6 +373,7 @@ const personDialogState: PersonnelPersonDialogState = {
 		facePreviewUrl: props.personsTab.personFormFacePreview,
 		isSubmitting: props.personsTab.isSubmitting,
 		errorMessage: props.personsTab.errorMessage,
+		validationError: props.personsTab.validationError,
 		hasUnsavedChanges: props.personsTab.hasUnsavedPersonChanges,
 		changedFieldsList: props.personsTab.personChangedFieldsList,
 		requestClose: props.personsTab.requestClosePersonDialog,

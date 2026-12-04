@@ -46,6 +46,7 @@ export const useAccountSettings = () => {
 	const errorMessage = ref<string | null>(null)
 
 	const handleSubmit = async () => {
+		if (isSubmitting.value) return
 		errorMessage.value = null
 
 		const formError = validateAccountPasswordForSave({

@@ -116,15 +116,15 @@
 		</template>
 
 		<template v-else>
-			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+			<div v-if="cameraDevices.length === 0" class="mt-2 text-xs text-white/50">
+				請先在設備管理新增攝影機
+			</div>
+			<div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 				<div>
 					<span class="text-sm text-white/80 2xl:text-base"
 						>入口攝影機（可複選）<span class="required-mark">*</span></span
 					>
-					<div v-if="cameraDevices.length === 0" class="mt-2 text-xs text-white/50">
-						請先在設備管理新增攝影機
-					</div>
-					<div v-else class="mt-2 grid grid-cols-2 gap-2">
+					<div class="mt-2 grid grid-cols-2 gap-2">
 						<label
 							v-for="dev in cameraDevices"
 							:key="`entry-${dev.id}`"
@@ -147,10 +147,7 @@
 				</div>
 				<div>
 					<span class="text-sm text-white/80 2xl:text-base">出口攝影機（可複選）</span>
-					<div v-if="cameraDevices.length === 0" class="mt-2 text-xs text-white/50">
-						請先在設備管理新增攝影機
-					</div>
-					<div v-else class="mt-2 grid grid-cols-2 gap-2">
+					<div class="mt-2 grid grid-cols-2 gap-2">
 						<label
 							v-for="dev in cameraDevices"
 							:key="`exit-${dev.id}`"

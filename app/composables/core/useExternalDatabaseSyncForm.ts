@@ -1,3 +1,4 @@
+import { resolveFormApiError } from "~/utils/apiError"
 import type { ConfirmDialogConfig } from "~/composables/core/useConfirmDialog"
 import { TOAST } from "~/config/toastCatalog"
 import { useApiBase } from "~/composables/core/useApiBase"
@@ -115,6 +116,7 @@ export const useExternalDatabaseSyncForm = () => {
 	const isTesting = ref(false)
 	const isDeletingEventType = ref<string | null>(null)
 	const loadError = ref<string | null>(null)
+	const saveError = ref<string | null>(null)
 
 	const dialog = reactive<{
 		open: boolean
@@ -128,6 +130,7 @@ export const useExternalDatabaseSyncForm = () => {
 
 	const formDisabled = computed(() => isLoading.value || !canAdmin.value)
 	const dialogBusy = computed(() => !canAdmin.value || isSaving.value)
+	watch(() => dialog.open, () => { saveError.value = null })
 	const actionLabel = "新增設定"
 
 	const createEventTypeOptions = computed(() =>
@@ -374,9 +377,10 @@ export const useExternalDatabaseSyncForm = () => {
 	}
 
 	const openSaveConfirmDialog = (show: (config: ConfirmDialogConfig) => void) => {
+		saveError.value = null
 		const validationError = validateDialogForSave()
 		if (validationError) {
-			toast.warning(validationError)
+			saveError.value = validationError
 			return
 		}
 		const label = eventTypeLabel(dialog.form.eventType)
@@ -392,6 +396,7 @@ export const useExternalDatabaseSyncForm = () => {
 	}
 
 	const handleSave = async () => {
+		if (dialogBusy.value || !dialog.open) return
 		isSaving.value = true
 		try {
 			const mappings = buildMappingsPayload()
@@ -429,7 +434,7 @@ export const useExternalDatabaseSyncForm = () => {
 			dialog.open = false
 			await fetchConfigs()
 		} catch (e) {
-			handleError(e, "儲存失敗")
+			saveError.value = resolveFormApiError(e, "儲存失敗")
 		} finally {
 			isSaving.value = false
 		}
@@ -476,6 +481,7 @@ export const useExternalDatabaseSyncForm = () => {
 		isTesting,
 		isDeletingEventType,
 		loadError,
+		saveError,
 		formDisabled,
 		dialogBusy,
 		actionLabel,

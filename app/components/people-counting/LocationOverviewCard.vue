@@ -125,7 +125,10 @@ const labels = computed(() =>
 	normalizePeopleCountingStatLabels(location.value.statLabels)
 )
 const isIsapiCamera = computed(() => location.value.dataSource === "isapi_camera")
-const isAccessControlLocation = computed(() => location.value.dataSource === "access_control")
+const isAccessControlLocation = computed(() => {
+	const ds = location.value.dataSource
+	return ds === "access_control" || ds === "soyal"
+})
 const cameraModeBadge = computed(() => {
 	if (!isIsapiCamera.value) return null
 	return isFaceRecognitionCameraMode(location.value.cameraMode)
