@@ -98,15 +98,17 @@ export const useNvrApi = () => {
 			startTime: string
 			endTime: string
 			maxResults?: number
-		}
+		},
+		signal?: AbortSignal
 	): Promise<NvrSearchResponse> => {
 		try {
 			return await request<NvrSearchResponse>(`/devices/${nvrId}/nvr/search`, {
 				method: "POST",
 				body: JSON.stringify(body),
+				signal,
 			})
 		} catch (error) {
-			nvrLogger.error("NVR 錄影搜尋失敗", { nvrId, error })
+			if (!signal?.aborted) nvrLogger.error("NVR 錄影搜尋失敗", { nvrId, error })
 			throw error
 		}
 	}
@@ -160,11 +162,12 @@ export const useNvrApi = () => {
 			return await requestBlob(`/devices/${nvrId}/nvr/download`, {
 				method: "POST",
 				body: JSON.stringify(body),
-				signal: opts?.signal ?? AbortSignal.timeout(10 * 60 * 1000),
+				signal: opts?.signal,
+				timeout: 10 * 60 * 1000,
 				onProgress: opts?.onProgress,
 			})
 		} catch (error) {
-			nvrLogger.error("NVR 錄影下載失敗", { nvrId, error })
+			if (!opts?.signal?.aborted) nvrLogger.error("NVR 錄影下載失敗", { nvrId, error })
 			throw error
 		}
 	}

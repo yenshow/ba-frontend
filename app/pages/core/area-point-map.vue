@@ -385,6 +385,7 @@ const visibilityRefresh = useVisibilitySnapshotSync({
 
 onMounted(async () => {
 	initLeftSectionObserver()
+	visibilityRefresh.start()
 
 	try {
 		await loadZones()
@@ -395,8 +396,6 @@ onMounted(async () => {
 	} finally {
 		isInitialLoading.value = false
 	}
-
-	visibilityRefresh.start()
 })
 
 onBeforeUnmount(() => {

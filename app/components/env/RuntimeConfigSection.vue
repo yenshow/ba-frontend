@@ -3,6 +3,15 @@
 		<div class="mb-4 flex flex-wrap items-center gap-x-4">
 			<h2 class="text-lg font-semibold text-theme-primary 2xl:text-xl">營運設定</h2>
 			<span v-if="isSaving" class="text-sm text-theme-muted" aria-live="polite">儲存中…</span>
+			<button
+				v-else-if="hasUnsavedChanges"
+				type="button"
+				class="rounded bg-white/10 px-3 py-1 text-sm text-theme-primary disabled:opacity-50"
+				:disabled="formDisabled"
+				@click="handleSave()"
+			>
+				儲存變更
+			</button>
 		</div>
 
 		<AsyncPanel
@@ -106,7 +115,6 @@ import {
 	setRuntimeBooleanValue,
 } from "~/utils/runtimeConfigForm"
 
-const { schema, form, isLoading, isSaving, loadError, formDisabled } = useRuntimeConfigPage({
-	autoSave: true,
-})
+const { schema, form, isLoading, isSaving, loadError, formDisabled, hasUnsavedChanges, handleSave } =
+	useRuntimeConfigPage()
 </script>

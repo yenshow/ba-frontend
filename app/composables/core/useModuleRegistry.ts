@@ -29,7 +29,7 @@ type ModuleRegistryPayload = {
 const LICENSE_FEATURE_KEY_SET = new Set<string>(LICENSE_FEATURE_KEYS as readonly string[])
 const moduleRegistryLogger = logger.createLogger("module-registry")
 
-let registryFetchInFlight: Promise<ModuleRegistryPayload | null> | null = null
+const registryFetches = new WeakMap<ReturnType<typeof useNuxtApp>, Promise<ModuleRegistryPayload | null>>()
 
 const toEntries = (modules: ModuleRegistryItem[]) =>
 	modules
@@ -49,6 +49,7 @@ const toSystemModule = (m: ModuleRegistryItem): SystemModule => ({
 })
 
 export const useModuleRegistry = () => {
+	const nuxtApp = useNuxtApp()
 	const { request } = useApiBase()
 
 	const registry = useState<ModuleRegistryPayload | null>("module_registry", () => null)
@@ -58,9 +59,10 @@ export const useModuleRegistry = () => {
 	const ensureLoaded = async (options: { force?: boolean } = {}) => {
 		const force = options.force === true
 		if (!force && registry.value && Date.now() - lastLoadedAt.value < 60_000) return registry.value
-		if (registryFetchInFlight) return registryFetchInFlight
+		const inFlight = registryFetches.get(nuxtApp)
+		if (inFlight) return inFlight
 
-		registryFetchInFlight = (async () => {
+		const pending = (async () => {
 			isLoading.value = true
 			try {
 				const res = await request<ModuleRegistryPayload>("/modules/registry", { method: "GET" })
@@ -71,11 +73,12 @@ export const useModuleRegistry = () => {
 				return registry.value
 			} finally {
 				isLoading.value = false
-				registryFetchInFlight = null
+				registryFetches.delete(nuxtApp)
 			}
 		})()
 
-		return registryFetchInFlight
+		registryFetches.set(nuxtApp, pending)
+		return pending
 	}
 
 	const isCentralVisibleModule = (m: ModuleRegistryItem) =>

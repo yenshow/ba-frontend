@@ -184,6 +184,7 @@ const CONTEXT_FALLBACK_MESSAGES: Record<ErrorContext, string> = {
 
 /** 極簡 exact：登入／授權檔／權限／帳號管理少數可修正句；模組 CRUD 靠 errorContext + handleError fallback */
 const API_ERROR_USER_MESSAGES: Record<string, string> = {
+	MODBUS_BUSY: "Modbus 處理中，請稍後再試",
 	FEATURE_NOT_LICENSED: MSG_LICENSE_LOCKED,
 	INVALID_LICENSE_PAYLOAD: "授權檔案格式不正確",
 	INVALID_OFFLINE_LICENSE_SIGNATURE: "授權簽章驗證失敗",
@@ -198,7 +199,6 @@ const API_ERROR_USER_MESSAGES: Record<string, string> = {
 	USER_PASSWORD_TOO_SHORT: "密碼長度不足",
 	USER_PASSWORD_TOO_LONG: "密碼過長，請縮短後重試",
 	USER_PASSWORD_COMMON: "密碼過於常見，請更換",
-	USER_MUST_CHANGE_PASSWORD: "請先變更密碼後再繼續操作",
 	USER_FORBIDDEN_DELETE_SELF: "無法刪除自己的帳號",
 	USER_FORBIDDEN_DELETE_ADMIN: "無法刪除管理員帳號",
 	DEVICE_MODEL_MANAGEMENT_LOCKED: "產品環境的設備型號由系統管理，無法修改",
@@ -630,6 +630,7 @@ export const inferSeverityFromApiError = (error: unknown): AppSeverity => {
 export const isDeviceConnectionError = (errorOrMessage: unknown): boolean => {
 	if (errorOrMessage instanceof ApiRequestError) {
 		const bc = errorOrMessage.backendCode
+		if (bc === "MODBUS_BUSY") return false
 		if (bc?.startsWith("MODBUS_") || bc?.startsWith("DEVICE_CONNECTIVITY_")) return true
 	}
 

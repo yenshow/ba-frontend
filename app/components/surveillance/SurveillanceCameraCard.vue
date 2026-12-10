@@ -50,7 +50,7 @@
 </template>
 
 <script setup lang="ts">
-import type { CameraDeviceConfig, DeviceConnectivityStatus } from "~/types/device"
+import type { CameraDeviceConfig, DeviceConnectivityDisplayStatus } from "~/types/device"
 import type { SurveillanceCamera } from "~/types/surveillance"
 import { formatCameraHostPort, parseCameraRtspUrl } from "~/utils/cameraRtspUtils"
 
@@ -58,20 +58,20 @@ interface Props {
 	camera: SurveillanceCamera
 	isSelected?: boolean
 	showThumbnail?: boolean
-	connectivityStatus?: DeviceConnectivityStatus
+	connectivityStatus?: DeviceConnectivityDisplayStatus
 	connectivityLoading?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
 	isSelected: false,
 	showThumbnail: false,
-	connectivityStatus: "offline",
+	connectivityStatus: "unknown",
 	connectivityLoading: false,
 })
 
 const connectivityLabel = computed(() => {
 	if (props.connectivityStatus === "online") return "線上"
-	return "離線"
+	return props.connectivityStatus === "offline" ? "離線" : "尚未取得狀態"
 })
 
 const connectivityBadgeClass = computed(() => {

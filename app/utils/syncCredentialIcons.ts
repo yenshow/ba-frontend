@@ -19,7 +19,7 @@ export type SyncCredentialIndicatorItem = {
 	path: Record<string, string>
 }
 
-export type LocationMemberSyncMode = "access_control" | "isapi_camera"
+export type LocationMemberSyncMode = "access_control" | "isapi_camera" | "soyal"
 
 export const SYNC_CREDENTIAL_ICONS = {
 	face: {
@@ -176,7 +176,7 @@ export const readRememberedCredentialStepStatus = (
 
 type AccessCredentialStep = "face" | "card" | "fingerprint"
 
-const ACCESS_CREDENTIAL_STEPS: Record<LocationMemberSyncMode, AccessCredentialStep[]> = {
+const ACCESS_CREDENTIAL_STEPS: Record<Exclude<LocationMemberSyncMode, "soyal">, AccessCredentialStep[]> = {
 	access_control: ["face", "card", "fingerprint"],
 	isapi_camera: ["face"],
 }
@@ -254,6 +254,7 @@ export const buildLocationMemberSyncIndicators = (params: {
 		has_face?: boolean
 		has_card?: boolean
 		fingerprint_count?: number
+		soyal_card?: { status?: string | null }
 		last_sync?: {
 			face?: { status?: string | null } | null
 			card?: { status?: string | null } | null
@@ -262,6 +263,15 @@ export const buildLocationMemberSyncIndicators = (params: {
 	} | null
 }): SyncCredentialIndicatorItem[] => {
 	const { row, mode, person, locationId, candidate } = params
+	if (mode === "soyal") {
+		const card = candidate?.soyal_card
+		const hasCard = card
+			? card.status !== "no_data"
+			: candidate?.has_card ?? resolveAccessCredentialPresence(person).card
+		if (!hasCard) return []
+		const status = normalizeCredentialSyncUiStatus(card?.status ?? candidate?.last_sync?.card?.status)
+		return [toIndicator("card", ACCESS_CREDENTIAL_LABELS.card, status)]
+	}
 	// 有 candidates 時以後端 has_* 為準（已依型號 credentials 過濾）
 	const presence = candidate
 		? {

@@ -12,6 +12,7 @@ export type DeviceTypeCode =
 // 設備連線狀態（設備本體）
 // UI 僅顯示線上/離線；讀取中由前端 spinner 呈現
 export type DeviceConnectivityStatus = "online" | "offline";
+export type DeviceConnectivityDisplayStatus = DeviceConnectivityStatus | "unknown";
 
 export interface DeviceConnectivitySnapshotItem {
 	device_id: number;

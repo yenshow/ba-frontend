@@ -4,6 +4,7 @@ import { createRequire } from "node:module"
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { toLegacyRouteRedirectRules } from "./app/config/legacyRouteRedirects"
+import productVersion from "./public/ba-version-source.json"
 
 const requireFromProject = createRequire(import.meta.url)
 const requireFromNuxt = createRequire(requireFromProject.resolve("nuxt/package.json"))
@@ -123,7 +124,7 @@ export default defineNuxtConfig({
 			websocketUrl: "",
 			secureCookie: undefined,
 			productCode: "YS One Platform",
-			appVersion: "1.0.0",
+			appVersion: productVersion.version,
 			deviceModelsLocked: process.env.NODE_ENV === "production" ? "1" : "0",
 		},
 	},

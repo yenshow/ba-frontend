@@ -1,10 +1,11 @@
-import { computed, ref, watch, type Ref } from "vue"
+import { computed, onScopeDispose, ref, watch, type Ref } from "vue"
 import { extractWritePoints, type ModbusDeviceConfig } from "~/utils/modbusPoints"
 import { normalizeOptionalDeviceId } from "~/utils/deviceIdUtils"
 import { useApiBase } from "~/composables/core/useApiBase"
 import { useErrorHandler } from "~/composables/core/useErrorHandler"
 import { useSnapshotSyncHealth } from "~/composables/monitoring/modbus/useSnapshotSyncHealth"
 import { useMonitoringSnapshotWebSocket } from "~/composables/monitoring/useMonitoringSnapshotWebSocket"
+import { createStatusSnapshotRaceChannel } from "~/composables/monitoring/modbus/useStatusSnapshotRaceChannel"
 import { useAccessGate } from "~/composables/core/useAccessGate"
 import { useAlertDrivenStatusRefresh } from "~/composables/monitoring/modbus/useAlertDrivenStatusRefresh"
 import type { FeatureKey } from "~/types/license"
@@ -139,7 +140,9 @@ export const createToggleModbusIntegration = <
 	const snapshotHoldUntilByUiKey = ref<Record<string, number>>({})
 	const toggleDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
 	const roundtripTimers = new Map<string, ReturnType<typeof setTimeout>>()
-	let inflightStatusRefresh: Promise<void> | null = null
+	const race = createStatusSnapshotRaceChannel()
+	onScopeDispose(race.dispose)
+	let updatingItems: Map<string, TSnapshotItem> | null = null
 
 	const setSnapshotHold = (uiKey: string) => {
 		snapshotHoldUntilByUiKey.value = {
@@ -281,27 +284,30 @@ export const createToggleModbusIntegration = <
 	}
 
 	const applySnapshotItems = (items: TSnapshotItem[]) => {
+		for (const item of items || []) updatingItems?.set(String(item.locationId), item)
 		applyBackendSnapshotItems(items || [])
 		syncHealth.recordSuccess()
 	}
 
-	const loadAllLocationStatuses = async (options?: { force?: boolean }) => {
-		if (inflightStatusRefresh) return inflightStatusRefresh
-
-		inflightStatusRefresh = (async () => {
+	const loadAllLocationStatuses = async (options?: { force?: boolean }, afterCurrent = false) => {
+		await race.runSnapshotLoad(undefined, async ({ isStale }) => {
+			const updates = new Map<string, TSnapshotItem>()
+			updatingItems = updates
 			try {
 				const backendStatus = await fetchSnapshot({ force: options?.force })
-				applyBackendSnapshotItems(backendStatus.items || [])
+				if (isStale()) return
+				const snapshot = new Map((backendStatus.items || []).map((item) => [String(item.locationId), item]))
+				for (const [id, item] of updates) snapshot.set(id, item)
+				applyBackendSnapshotItems([...snapshot.values()])
 				syncHealth.recordSuccess()
 			} catch (error) {
+				if (isStale()) return
 				syncHealth.recordFailure()
 				handleError(error, loadErrorLabel)
 			} finally {
-				inflightStatusRefresh = null
+				if (updatingItems === updates) updatingItems = null
 			}
-		})()
-
-		return inflightStatusRefresh
+		}, afterCurrent)
 	}
 
 	useAlertDrivenStatusRefresh({
@@ -379,16 +385,18 @@ export const createToggleModbusIntegration = <
 		onSnapshotUpdated: (event) => {
 			applySnapshotItems((event.items || []) as TSnapshotItem[])
 		},
+		onReconnect: () => void loadAllLocationStatuses(undefined, true),
 	})
 
 	useWsFallbackPolling({
 		callback: () => loadAllLocationStatuses(),
-		active: canSubscribe,
+		active: () => snapshotWs.isStarted.value && canSubscribe.value,
 	})
 
 	const startSnapshotSync = () => snapshotWs.start()
 	const stopSnapshotSync = () => {
 		snapshotWs.stop()
+		race.invalidate()
 		for (const timer of toggleDebounceTimers.values()) clearTimeout(timer)
 		toggleDebounceTimers.clear()
 		for (const timer of roundtripTimers.values()) clearTimeout(timer)

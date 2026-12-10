@@ -194,6 +194,12 @@ export const SYNC_WARNING_LABELS: Record<string, string> = {
 	delete: "刪除失敗",
 	sync: "同步失敗",
 	card: "卡片寫入失敗",
+	skip_no_card: "缺少卡號",
+	write_failed: "卡片寫入失敗",
+	erase_failed: "卡片移除失敗",
+	revoke_failed: "卡片撤權失敗",
+	verify_read_failed: "卡片讀回失敗",
+	verify_mismatch: "卡片讀回不符",
 	fingerprint: "指紋寫入失敗",
 	plate_sync: "車牌同步失敗",
 }

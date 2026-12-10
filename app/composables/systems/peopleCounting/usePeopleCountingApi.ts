@@ -120,9 +120,11 @@ export const usePeopleCountingApi = () => {
 						entrySoyalArea: cfg?.entrySoyalArea,
 						entrySoyalNode: cfg?.entrySoyalNode,
 						entrySoyalDoor: cfg?.entrySoyalDoor,
+						entrySoyalIoBank: cfg?.entrySoyalIoBank,
 						exitSoyalArea: cfg?.exitSoyalArea,
 						exitSoyalNode: cfg?.exitSoyalNode,
 						exitSoyalDoor: cfg?.exitSoyalDoor,
+						exitSoyalIoBank: cfg?.exitSoyalIoBank,
 						entryEventCameraDeviceId: cfg?.entryEventCameraDeviceId,
 						entryEventCameraNvrTrackId: cfg?.entryEventCameraNvrTrackId,
 						exitEventCameraDeviceId: cfg?.exitEventCameraDeviceId,
@@ -269,6 +271,8 @@ export const usePeopleCountingApi = () => {
 		eventLabel?: string | null
 		verifyMethod?: string | null
 		mask?: string | null
+		alcoholValue?: number | null
+		alcoholUnit?: string | null
 		similarity?: number | null
 		timestamp: string
 		deviceScreenshotUrl: string

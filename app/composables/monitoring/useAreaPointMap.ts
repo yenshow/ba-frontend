@@ -1,4 +1,4 @@
-import { computed, ref, watch, type ComputedRef, type Ref } from "vue"
+import { computed, onScopeDispose, ref, watch, type ComputedRef, type Ref } from "vue"
 import { useAuth } from "~/composables/core/useAuth"
 import { useLicense } from "~/composables/core/useLicense"
 import { useAccessGate, useAreaPointMapRbac } from "~/composables/core/useAccessGate"
@@ -29,6 +29,7 @@ import { useSecurityApi } from "~/composables/systems/security/useSecurityApi"
 import { useEmergencyRescueApi } from "~/composables/systems/emergency-rescue/useEmergencyRescueApi"
 import { useMonitoringOverviewApi } from "~/composables/monitoring/useMonitoringOverviewApi"
 import { useMonitoringSnapshotWebSocket } from "~/composables/monitoring/useMonitoringSnapshotWebSocket"
+import { createStatusSnapshotRaceChannel } from "~/composables/monitoring/modbus/useStatusSnapshotRaceChannel"
 import {
 	useAirCirculationModbusIntegration,
 	useDrainageModbusIntegration,
@@ -142,9 +143,10 @@ export const useAreaPointMap = (options: {
 	const hasAnyStatusReadPath = () =>
 		AREA_POINT_MODBUS_SYSTEMS.some((s) => canFetchSystemStatusApi(s))
 
-	const modbusIntegrationOptions = (system: AreaPointModbusSystem) => ({
-		shouldFetchOnZonesChange: () => canFetchSystemStatusApi(system),
-	})
+	// 此頁由總覽或單系統載入器負責 REST；區域資料寫回時不再觸發一次。
+	const modbusIntegrationOptions = { shouldFetchOnZonesChange: () => false }
+	let disposed = false
+	onScopeDispose(() => { disposed = true })
 
 	const filterReadableSystemTypes = (types: SystemType[]): SystemType[] =>
 		types.filter((t) => isAreaPointModbusSystem(t) && canFetchSystemStatusApi(t))
@@ -179,7 +181,7 @@ export const useAreaPointMap = (options: {
 		startSnapshotSync: startLightingSnapshotSync,
 		stopSnapshotSync: stopLightingSnapshotSync,
 		handleVisibilityChange: handleLightingVisibilityChange,
-	} = useLightingModbusIntegration(lightingZones, modbusIntegrationOptions("lighting"))
+	} = useLightingModbusIntegration(lightingZones, modbusIntegrationOptions)
 
 	const {
 		statusItems: drainageStatusItems,
@@ -190,7 +192,7 @@ export const useAreaPointMap = (options: {
 		startSnapshotSync: startDrainageSnapshotSync,
 		stopSnapshotSync: stopDrainageSnapshotSync,
 		handleVisibilityChange: handleDrainageVisibilityChange,
-	} = useDrainageModbusIntegration(drainageZones, modbusIntegrationOptions("drainage"))
+	} = useDrainageModbusIntegration(drainageZones, modbusIntegrationOptions)
 
 	const {
 		statusItems: fireStatusItems,
@@ -201,7 +203,7 @@ export const useAreaPointMap = (options: {
 		startSnapshotSync: startFireSnapshotSync,
 		stopSnapshotSync: stopFireSnapshotSync,
 		handleVisibilityChange: handleFireVisibilityChange,
-	} = useFireModbusIntegration(fireZones, modbusIntegrationOptions("fire"))
+	} = useFireModbusIntegration(fireZones, modbusIntegrationOptions)
 
 	const {
 		statusItems: powerStatusItems,
@@ -212,7 +214,7 @@ export const useAreaPointMap = (options: {
 		startSnapshotSync: startPowerSnapshotSync,
 		stopSnapshotSync: stopPowerSnapshotSync,
 		handleVisibilityChange: handlePowerVisibilityChange,
-	} = usePowerModbusIntegration(powerZones, modbusIntegrationOptions("power"))
+	} = usePowerModbusIntegration(powerZones, modbusIntegrationOptions)
 
 	const {
 		locationStatuses: hvacLocationStatuses,
@@ -223,7 +225,7 @@ export const useAreaPointMap = (options: {
 		startSnapshotSync: startHvacSnapshotSync,
 		stopSnapshotSync: stopHvacSnapshotSync,
 		handleVisibilityChange: handleHvacVisibilityChange,
-	} = useHvacModbusIntegration(hvacZones, modbusIntegrationOptions("hvac"))
+	} = useHvacModbusIntegration(hvacZones, modbusIntegrationOptions)
 
 	const {
 		statusItems: airCirculationStatusItems,
@@ -236,7 +238,7 @@ export const useAreaPointMap = (options: {
 		handleVisibilityChange: handleAirCirculationVisibilityChange,
 	} = useAirCirculationModbusIntegration(
 		airCirculationZones,
-		modbusIntegrationOptions("air_circulation")
+		modbusIntegrationOptions
 	)
 
 	const {
@@ -248,7 +250,7 @@ export const useAreaPointMap = (options: {
 		startSnapshotSync: startSmokeAlarmSnapshotSync,
 		stopSnapshotSync: stopSmokeAlarmSnapshotSync,
 		handleVisibilityChange: handleSmokeAlarmVisibilityChange,
-	} = useSmokeAlarmModbusIntegration(smokeAlarmZones, modbusIntegrationOptions("smoke_alarm"))
+	} = useSmokeAlarmModbusIntegration(smokeAlarmZones, modbusIntegrationOptions)
 
 	const {
 		statusItems: securityStatusItems,
@@ -259,7 +261,7 @@ export const useAreaPointMap = (options: {
 		startSnapshotSync: startSecuritySnapshotSync,
 		stopSnapshotSync: stopSecuritySnapshotSync,
 		handleVisibilityChange: handleSecurityVisibilityChange,
-	} = useSecurityModbusIntegration(securityZones, modbusIntegrationOptions("security"))
+	} = useSecurityModbusIntegration(securityZones, modbusIntegrationOptions)
 
 	const {
 		statusItems: emergencyRescueStatusItems,
@@ -272,7 +274,7 @@ export const useAreaPointMap = (options: {
 		handleVisibilityChange: handleEmergencyRescueVisibilityChange,
 	} = useEmergencyRescueModbusIntegration(
 		emergencyRescueZones,
-		modbusIntegrationOptions("emergency_rescue")
+		modbusIntegrationOptions
 	)
 
 	const drainageUiStatusByLocationId = computed(() => buildUiStatusMap(drainageStatusItems.value || []))
@@ -361,7 +363,7 @@ export const useAreaPointMap = (options: {
 		await preloadLightingDevices()
 		await loadAllLightingStatuses()
 		hasLoadedBySystem.lighting.value = true
-		if (opts.startSync) startLightingSnapshotSync()
+		if (opts.startSync && !disposed && selectedSystemType.value === "lighting") startLightingSnapshotSync()
 	}
 
 	const loadDrainageStatusSnapshot = async (opts: { startSync: boolean }) => {
@@ -370,7 +372,7 @@ export const useAreaPointMap = (options: {
 		await preloadDrainageDevices()
 		await loadDrainageSnapshot()
 		hasLoadedBySystem.drainage.value = true
-		if (opts.startSync) startDrainageSnapshotSync()
+		if (opts.startSync && !disposed && selectedSystemType.value === "drainage") startDrainageSnapshotSync()
 	}
 
 	const loadFireStatusSnapshot = async (opts: { startSync: boolean }) => {
@@ -379,7 +381,7 @@ export const useAreaPointMap = (options: {
 		await preloadFireDevices()
 		await loadFireSnapshot()
 		hasLoadedBySystem.fire.value = true
-		if (opts.startSync) startFireSnapshotSync()
+		if (opts.startSync && !disposed && selectedSystemType.value === "fire") startFireSnapshotSync()
 	}
 
 	const loadPowerStatusSnapshot = async (opts: { startSync: boolean }) => {
@@ -388,7 +390,7 @@ export const useAreaPointMap = (options: {
 		await preloadPowerDevices()
 		await loadPowerSnapshot()
 		hasLoadedBySystem.power.value = true
-		if (opts.startSync) startPowerSnapshotSync()
+		if (opts.startSync && !disposed && selectedSystemType.value === "power") startPowerSnapshotSync()
 	}
 
 	const loadHvacStatusSnapshot = async (opts: { startSync: boolean }) => {
@@ -398,7 +400,7 @@ export const useAreaPointMap = (options: {
 		await preloadHvacDevices()
 		await loadAllHvacStatuses()
 		hasLoadedBySystem.hvac.value = true
-		if (opts.startSync) startHvacSnapshotSync()
+		if (opts.startSync && !disposed && selectedSystemType.value === "hvac") startHvacSnapshotSync()
 	}
 
 	const loadAirCirculationStatusSnapshot = async (opts: { startSync: boolean }) => {
@@ -407,7 +409,7 @@ export const useAreaPointMap = (options: {
 		await preloadAirCirculationDevices()
 		await loadAirCirculationSnapshot()
 		hasLoadedBySystem.air_circulation.value = true
-		if (opts.startSync) startAirCirculationSnapshotSync()
+		if (opts.startSync && !disposed && selectedSystemType.value === "air_circulation") startAirCirculationSnapshotSync()
 	}
 
 	const loadSmokeAlarmStatusSnapshot = async (opts: { startSync: boolean }) => {
@@ -416,7 +418,7 @@ export const useAreaPointMap = (options: {
 		await preloadSmokeAlarmDevices()
 		await loadSmokeAlarmSnapshot()
 		hasLoadedBySystem.smoke_alarm.value = true
-		if (opts.startSync) startSmokeAlarmSnapshotSync()
+		if (opts.startSync && !disposed && selectedSystemType.value === "smoke_alarm") startSmokeAlarmSnapshotSync()
 	}
 	const loadSecurityStatusSnapshot = async (opts: { startSync: boolean }) => {
 		const result = await securityApi.getZones()
@@ -424,7 +426,7 @@ export const useAreaPointMap = (options: {
 		await preloadSecurityDevices()
 		await loadSecuritySnapshot()
 		hasLoadedBySystem.security.value = true
-		if (opts.startSync) startSecuritySnapshotSync()
+		if (opts.startSync && !disposed && selectedSystemType.value === "security") startSecuritySnapshotSync()
 	}
 
 	const loadEmergencyRescueStatusSnapshot = async (opts: { startSync: boolean }) => {
@@ -433,7 +435,7 @@ export const useAreaPointMap = (options: {
 		await preloadEmergencyRescueDevices()
 		await loadEmergencyRescueSnapshot()
 		hasLoadedBySystem.emergency_rescue.value = true
-		if (opts.startSync) startEmergencyRescueSnapshotSync()
+		if (opts.startSync && !disposed && selectedSystemType.value === "emergency_rescue") startEmergencyRescueSnapshotSync()
 	}
 
 	const snapshotSystemLoaders: Record<
@@ -476,27 +478,29 @@ export const useAreaPointMap = (options: {
 	}
 
 	const overviewSnapshotWsStop = ref<(() => void) | null>(null)
+	const overviewRace = createStatusSnapshotRaceChannel()
+	onScopeDispose(overviewRace.dispose)
+	let overviewUpdates: Map<AreaPointModbusSystem, Map<string, unknown>> | null = null
 
 	const stopOverviewSnapshotSync = () => {
+		overviewRace.invalidate()
 		overviewSnapshotWsStop.value?.()
 		overviewSnapshotWsStop.value = null
 	}
+	onScopeDispose(stopOverviewSnapshotSync)
 
 	const applySnapshotWsPatch = (system: AreaPointModbusSystem, items: unknown[]) => {
 		if (!canFetchSystemStatusApi(system) || !items.length) return
 
 		if (system === "lighting") {
-			hasLoadedBySystem.lighting.value = true
 			applyLightingSnapshotItems(items as never[])
 			return
 		}
 		if (system === "hvac") {
-			hasLoadedBySystem.hvac.value = true
 			applyHvacSnapshotItems(items as never[])
 			return
 		}
 
-		hasLoadedBySystem[system].value = true
 		if (system === "drainage") patchDrainageStatusItems(items as never[])
 		if (system === "fire") patchFireStatusItems(items as never[])
 		if (system === "power") patchPowerStatusItems(items as never[])
@@ -506,71 +510,65 @@ export const useAreaPointMap = (options: {
 		if (system === "emergency_rescue") patchEmergencyRescueStatusItems(items as never[])
 	}
 
-	const applyOverviewSystem = async (system: AreaPointModbusSystem, payload: OverviewSystemPayload) => {
-		if (!canFetchSystemStatusApi(system)) return
-		const zones = (payload.zones || []) as never[]
-		const items = (payload.items || []) as never[]
-		snapshotSystemZones[system].value = zones as never
-
-		if (system === "lighting") {
-			if (!hasLoadedBySystem.lighting.value) {
+	const overviewSystemHandlers = {
+		lighting: {
+			preload: () => {
 				initializeLightingStatuses()
-				if (canFetchSystemStatusApi("lighting")) await preloadLightingDevices()
-			}
-			hasLoadedBySystem.lighting.value = true
-			applyLightingSnapshotItems(items)
-			return
-		}
-		if (system === "hvac") {
-			if (!hasLoadedBySystem.hvac.value) {
+				return preloadLightingDevices()
+			},
+			apply: applyLightingSnapshotItems,
+		},
+		drainage: { preload: preloadDrainageDevices, apply: setDrainageStatusItems },
+		fire: { preload: preloadFireDevices, apply: setFireStatusItems },
+		power: { preload: preloadPowerDevices, apply: setPowerStatusItems },
+		hvac: {
+			preload: () => {
 				initializeHvacStatuses()
-				if (canFetchSystemStatusApi("hvac")) await preloadHvacDevices()
-			}
-			hasLoadedBySystem.hvac.value = true
-			applyHvacSnapshotItems(items)
-			return
-		}
-
-		if (canFetchSystemStatusApi(system) && !hasLoadedBySystem[system].value) {
-			if (system === "drainage") await preloadDrainageDevices()
-			if (system === "fire") await preloadFireDevices()
-			if (system === "power") await preloadPowerDevices()
-			if (system === "air_circulation") await preloadAirCirculationDevices()
-			if (system === "smoke_alarm") await preloadSmokeAlarmDevices()
-			if (system === "security") await preloadSecurityDevices()
-			if (system === "emergency_rescue") await preloadEmergencyRescueDevices()
-		}
-		hasLoadedBySystem[system].value = true
-		if (system === "drainage") setDrainageStatusItems(items)
-		if (system === "fire") setFireStatusItems(items)
-		if (system === "power") setPowerStatusItems(items)
-		if (system === "air_circulation") setAirCirculationStatusItems(items)
-		if (system === "smoke_alarm") setSmokeAlarmStatusItems(items)
-		if (system === "security") setSecurityStatusItems(items)
-		if (system === "emergency_rescue") setEmergencyRescueStatusItems(items)
+				return preloadHvacDevices()
+			},
+			apply: applyHvacSnapshotItems,
+		},
+		air_circulation: { preload: preloadAirCirculationDevices, apply: setAirCirculationStatusItems },
+		smoke_alarm: { preload: preloadSmokeAlarmDevices, apply: setSmokeAlarmStatusItems },
+		security: { preload: preloadSecurityDevices, apply: setSecurityStatusItems },
+		emergency_rescue: { preload: preloadEmergencyRescueDevices, apply: setEmergencyRescueStatusItems },
 	}
 
-	const refreshOverviewFromAggregateApi = async () => {
-		if (selectedSystemType.value) return
+	const refreshOverviewFromAggregateApi = async (afterCurrent = false) => {
+		if (disposed || selectedSystemType.value) return
 		if (typeof document !== "undefined" && document.visibilityState !== "visible") return
 
-		const result = await monitoringOverviewApi.getOverviewStatus()
-		const systems = result.systems || {}
-
-		for (const system of AREA_POINT_MODBUS_SYSTEMS) {
-			if (!canFetchSystemStatusApi(system)) continue
-			const payload = systems[system as keyof typeof systems]
-			if (!payload) continue
-			await applyOverviewSystem(system, payload as OverviewSystemPayload)
-		}
+		await overviewRace.runSnapshotLoad(undefined, async ({ isStale }) => {
+			const isInactive = () => isStale() || disposed || Boolean(selectedSystemType.value)
+			const updates = new Map<AreaPointModbusSystem, Map<string, unknown>>()
+			overviewUpdates = updates
+			try {
+				const { systems = {} } = await monitoringOverviewApi.getOverviewStatus()
+				for (const system of AREA_POINT_MODBUS_SYSTEMS) {
+					if (isInactive()) break
+					if (!canFetchSystemStatusApi(system)) continue
+					const payload = systems[system as keyof typeof systems] as OverviewSystemPayload | undefined
+					if (!payload) continue
+					const { preload, apply } = overviewSystemHandlers[system]
+					snapshotSystemZones[system].value = (payload.zones || []) as never
+					if (!hasLoadedBySystem[system].value) await preload()
+					if (isInactive()) break
+					if (!canFetchSystemStatusApi(system)) continue
+					hasLoadedBySystem[system].value = true
+					apply((payload.items || []) as never[])
+					const pending = updates.get(system)
+					if (pending?.size) applySnapshotWsPatch(system, [...pending.values()])
+				}
+			} finally {
+				if (overviewUpdates === updates) overviewUpdates = null
+			}
+		}, afterCurrent)
 	}
 
 	const startOverviewSnapshotSync = () => {
-		stopOverviewSnapshotSync()
+		if (disposed || overviewSnapshotWsStop.value) return
 		if (!hasAnyStatusReadPath()) return
 		if (selectedSystemType.value) return
-
-		void refreshOverviewFromAggregateApi()
 
 		const snapshotWs = useMonitoringSnapshotWebSocket({
 			systems: [...AREA_POINT_MODBUS_SYSTEMS],
@@ -578,44 +576,65 @@ export const useAreaPointMap = (options: {
 			onSnapshotUpdated: (event) => {
 				const system = event.system as AreaPointModbusSystem
 				if (!isAreaPointModbusSystem(system)) return
+				if (overviewUpdates) {
+					const changes = overviewUpdates.get(system) ?? new Map<string, unknown>()
+					for (const item of event.items || []) {
+						const value = item as { systemId?: string | number; locationId?: string | number }
+						const id = system === "lighting" || system === "hvac" ? value.locationId : value.systemId
+						if (id != null) changes.set(String(id), item)
+					}
+					overviewUpdates.set(system, changes)
+				}
 				applySnapshotWsPatch(system, event.items || [])
 			},
+			onReconnect: () => void ensureAllStatusSnapshotsLoaded(true),
 		})
 		snapshotWs.start()
 		overviewSnapshotWsStop.value = snapshotWs.stop
 	}
 
-	const loadSnapshotSystemStatus = async (
-		system: AreaPointModbusSystem,
-		opts: { startSync: boolean }
-	) => {
-		if (!canFetchSystemStatusApi(system) || hasLoadedBySystem[system].value) return
+	const refreshSystemStatus = {
+		lighting: loadAllLightingStatuses,
+		drainage: loadDrainageSnapshot,
+		fire: loadFireSnapshot,
+		power: loadPowerSnapshot,
+		hvac: loadAllHvacStatuses,
+		air_circulation: loadAirCirculationSnapshot,
+		smoke_alarm: loadSmokeAlarmSnapshot,
+		security: loadSecuritySnapshot,
+		emergency_rescue: loadEmergencyRescueSnapshot,
+	}
+
+	const loadSnapshotSystemStatus = async (system: AreaPointModbusSystem, refresh: boolean) => {
+		if (!canFetchSystemStatusApi(system)) return
 		try {
-			await snapshotSystemLoaders[system](opts)
+			if (!hasLoadedBySystem[system].value) await snapshotSystemLoaders[system]({ startSync: false })
+			else if (refresh) await refreshSystemStatus[system](undefined, true)
 		} catch {
 			// 單套 403／未授權／網路失敗不中斷其餘系統
 		}
 	}
 
-	const ensureAllStatusSnapshotsLoaded = async () => {
-		if (!hasAnyStatusReadPath()) return
-		if (canPreferMonitoringOverview() && hasAnyStatusReadPath()) {
+	const ensureAllStatusSnapshotsLoaded = async (afterCurrent = false) => {
+		if (disposed || selectedSystemType.value || !hasAnyStatusReadPath()) return
+		if (canPreferMonitoringOverview()) {
 			try {
-				await refreshOverviewFromAggregateApi()
+				await refreshOverviewFromAggregateApi(afterCurrent)
 				return
 			} catch {
 				// 聚合失敗時改走具權限的單系統 API
 			}
 		}
+		if (disposed || selectedSystemType.value) return
 		await Promise.allSettled(
 			AREA_POINT_MODBUS_SYSTEMS.map((system) =>
-				loadSnapshotSystemStatus(system, { startSync: false }),
+				loadSnapshotSystemStatus(system, afterCurrent),
 			),
 		)
 	}
 
 	useWsFallbackPolling({
-		callback: () => refreshOverviewFromAggregateApi(),
+		callback: () => ensureAllStatusSnapshotsLoaded(true),
 		active: () => !selectedSystemType.value && hasAnyStatusReadPath(),
 	})
 
@@ -625,8 +644,8 @@ export const useAreaPointMap = (options: {
 
 	const handleRuntimeVisibility = () => {
 		if (!selectedSystemType.value && hasAnyStatusReadPath()) {
-			void ensureAllStatusSnapshotsLoaded()
 			startOverviewSnapshotSync()
+			void ensureAllStatusSnapshotsLoaded(true)
 		}
 		const selected = selectedSystemType.value
 		if (selected && isAreaPointModbusSystem(selected) && canFetchSystemStatusApi(selected)) {
@@ -641,8 +660,8 @@ export const useAreaPointMap = (options: {
 			stopAllSystemSnapshotSync()
 
 			if (!next) {
-				await ensureAllStatusSnapshotsLoaded()
 				startOverviewSnapshotSync()
+				await ensureAllStatusSnapshotsLoaded()
 				return
 			}
 			if (!isAreaPointModbusSystem(next) || !canFetchSystemStatusApi(next)) return

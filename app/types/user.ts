@@ -3,8 +3,6 @@ export interface User {
 	username: string
 	role: "admin" | "user"
 	status: "active" | "inactive"
-	/** 管理員重設後為 true；須先改密才能進一般功能 */
-	must_change_password?: boolean
 	/** 有效權限代碼（admin 全部；user 僅 overrides） */
 	permissions?: string[]
 	created_at?: string
@@ -35,14 +33,12 @@ export interface LoginCredentials {
 
 export interface ChangePasswordData {
 	oldPassword?: string
-	/** 自助改密必填；管理員重設請省略（由後端核發暫密） */
+	/** 自助改密必填；管理員重設時省略，由後端套用預設密碼。 */
 	newPassword?: string
 }
 
 export interface UpdatePasswordResponse {
 	message: string
-	temporaryPassword?: string
-	mustChangePassword?: boolean
 }
 
 export interface CreateManagedUserData {

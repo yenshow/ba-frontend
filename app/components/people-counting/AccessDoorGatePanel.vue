@@ -37,7 +37,7 @@
 		>
 			<article
 				v-for="dev in devices"
-				:key="dev.id"
+				:key="dev.key"
 				:class="
 					variant === 'panel'
 						? 'flex min-w-0 flex-col gap-2 rounded-xl border-2 border-white/40 bg-black/30 p-2 2xl:gap-2.5 2xl:p-3'
@@ -48,10 +48,11 @@
 			>
 				<template v-if="variant === 'panel'">
 					<div
+						v-if="!dev.soyalEndpoint"
 						class="relative mx-auto aspect-[4/3] w-full max-h-[175px] overflow-hidden rounded-lg bg-gradient-to-b from-slate-700/15 via-slate-800/20 to-slate-900/35 2xl:max-h-[195px]"
 						:aria-hidden="true"
 					>
-						<AccessDoorLeafSvg :open="isDoorOpen(dev.id)" />
+						<AccessDoorLeafSvg :open="isDoorOpen(dev.key)" />
 					</div>
 					<h4
 						class="line-clamp-2 shrink-0 text-center text-base font-semibold text-white 2xl:text-lg"
@@ -81,17 +82,18 @@
 						type="button"
 						:class="[ACCESS_DOOR_BTN_BASE_CLASS, action.btnClass]"
 						:disabled="isDisabled"
-						:aria-busy="isControllingDevice(dev.id)"
+						:aria-busy="isControllingDevice(dev.key)"
 						:aria-label="`${dev.label} ${action.label}`"
-						@click="runControl(dev.id, action.cmd)"
+						@click="runControl(dev, action.cmd)"
 					>
 						{{ action.label }}
 					</button>
 					<AccessDoorLockToggle
+						v-if="!dev.soyalEndpoint"
 						:label="dev.label"
-						:locked="isAlwaysOpen(dev.id)"
+						:locked="isAlwaysOpen(dev.key)"
 						:disabled="isDisabled"
-						@change="handleAlwaysOpenToggle(dev.id, $event)"
+						@change="handleAlwaysOpenToggle(dev, $event)"
 					/>
 				</div>
 			</article>

@@ -1,5 +1,3 @@
-export const MIN_USER_PASSWORD_LENGTH = 15
-
 export type UserFormValidationInput = {
 	username: string
 	password: string
@@ -16,9 +14,7 @@ export type AccountPasswordValidationInput = {
 export const validateUserFormForSave = (input: UserFormValidationInput): string | null => {
 	const username = input.username.trim()
 	if (!username) return "請輸入帳號"
-	if (!input.isEditing && (!input.password || input.password.length < MIN_USER_PASSWORD_LENGTH)) {
-		return `密碼至少需要 ${MIN_USER_PASSWORD_LENGTH} 個字元`
-	}
+	if (!input.isEditing && !input.password.trim()) return "請輸入密碼"
 	return null
 }
 
@@ -31,10 +27,7 @@ export const validateAccountPasswordForSave = (
 	const confirmPassword = String(input.confirmPassword || "")
 
 	if (!oldPassword) return "請輸入舊密碼"
-	if (!newPassword) return "請輸入新密碼"
-	if (newPassword.length < MIN_USER_PASSWORD_LENGTH) {
-		return `新密碼長度至少需要 ${MIN_USER_PASSWORD_LENGTH} 個字元`
-	}
+	if (!newPassword.trim()) return "請輸入新密碼"
 	if (newPassword !== confirmPassword) return "新密碼與確認密碼不一致"
 	return null
 }

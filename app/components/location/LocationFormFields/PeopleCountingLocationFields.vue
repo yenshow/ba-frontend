@@ -191,7 +191,7 @@
 				</div>
 
 				<div :class="fieldLabelClass">
-					<span>出口設備（可複選）<span class="required-mark">*</span></span>
+					<span>出口設備（可複選）</span>
 					<div class="grid grid-cols-2 gap-2">
 						<label
 							v-for="dev in isapiAccessControlDevices"
@@ -226,12 +226,6 @@
 							}}</span>
 						</label>
 					</div>
-					<p
-						v-if="isapiAccessControlDevices.length > 0 && !hasExitSelected"
-						:class="warnHintClass"
-					>
-						至少需要選擇一個出口設備
-					</p>
 				</div>
 			</div>
 
@@ -520,7 +514,7 @@
 							/>
 						</label>
 						<label :class="fieldLabelClass">
-							<span>銀行</span>
+							<span>讀頭通道</span>
 							<FilterDropdown
 								:model-value="localLocation.entrySoyalIoBank || 'Main'"
 								:options="soyalIoBankOptions"
@@ -573,7 +567,7 @@
 							/>
 						</label>
 						<label :class="fieldLabelClass">
-							<span>銀行</span>
+							<span>讀頭通道</span>
 							<FilterDropdown
 								:model-value="localLocation.exitSoyalIoBank || 'Main'"
 								:options="soyalIoBankOptions"
@@ -1268,15 +1262,8 @@ const isAccessControlOverlapped = (deviceId: number): boolean => {
 	return accessControlOverlapSet.value.has(Number(deviceId))
 }
 
-const hasEntrySelected = computed(() => {
-	if (dataSource.value === "access_control") return normalizedEntryDeviceIds.value.length > 0
-	return normalizedEntryDoorIds.value.length > 0
-})
-
-const hasExitSelected = computed(() => {
-	if (dataSource.value === "access_control") return normalizedExitDeviceIds.value.length > 0
-	return normalizedExitDoorIds.value.length > 0
-})
+/** YSCP 出口必填提示用（門禁出口已改選填） */
+const hasExitSelected = computed(() => normalizedExitDoorIds.value.length > 0)
 
 const isCameraSelected = (deviceId: number): boolean => {
 	return getEffectiveCameraDeviceIds().includes(deviceId)

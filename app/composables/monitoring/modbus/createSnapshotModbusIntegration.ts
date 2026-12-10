@@ -1,4 +1,4 @@
-import { computed, ref, watch, type ComputedRef, type Ref } from "vue"
+import { computed, onScopeDispose, ref, watch, type ComputedRef, type Ref } from "vue"
 import { useErrorHandler } from "~/composables/core/useErrorHandler"
 import { useSnapshotSyncHealth, type SnapshotSyncHealthState } from "~/composables/monitoring/modbus/useSnapshotSyncHealth"
 import type { StatusSnapshotFetchOptions } from "~/composables/monitoring/modbus/statusSnapshotPolicy"
@@ -91,7 +91,7 @@ export type SnapshotModbusIntegrationHandle<
 	patchStatusItems: (items: TItem[]) => void
 	statusItems: ComputedRef<TItem[]>
 	preloadDeviceInfos: () => Promise<void>
-	loadStatusSnapshot: (options?: StatusSnapshotFetchOptions) => Promise<void>
+	loadStatusSnapshot: (options?: StatusSnapshotFetchOptions, afterCurrent?: boolean) => Promise<void>
 	startSnapshotSync: () => void
 	stopSnapshotSync: () => void
 	handleVisibilityChange: () => void
@@ -120,12 +120,14 @@ export const createSnapshotModbusIntegration = <
 	} = config
 	const { handleError } = useErrorHandler()
 	const race = createStatusSnapshotRaceChannel()
+	onScopeDispose(race.dispose)
 	const { preloadDeviceInfos } = useModbusIntegrationDeviceCache()
 	const syncHealth = useSnapshotSyncHealth()
 	const { useWsModuleGate } = useAccessGate()
 	const canSubscribe = useWsModuleGate(systemKey as FeatureKey)
 
 	const statusItems = ref<TItem[]>([]) as Ref<TItem[]>
+	let updatingItems: Map<string, TItem> | null = null
 	const setStatusItems = (items?: TItem[] | null) => {
 		statusItems.value = items ?? []
 		syncHealth.recordSuccess()
@@ -133,23 +135,28 @@ export const createSnapshotModbusIntegration = <
 
 	const patchStatusItems = (items: TItem[]) => {
 		if (!items.length) return
+		for (const item of items) updatingItems?.set(String(item.systemId), item)
 		statusItems.value = mergeStatusItemsBySystemId(statusItems.value, items)
 		syncHealth.recordSuccess()
 	}
 
-	const loadStatusSnapshot = async (options?: StatusSnapshotFetchOptions) => {
+	const loadStatusSnapshot = async (options?: StatusSnapshotFetchOptions, afterCurrent = false) => {
 		await race.runSnapshotLoad(options, async ({ isStale }) => {
+			const updates = new Map<string, TItem>()
+			updatingItems = updates
 			try {
 				const result = await fetchStatus({ force: options?.force })
 				if (isStale()) return
-				statusItems.value = result.items || []
+				statusItems.value = mergeStatusItemsBySystemId(result.items || [], [...updates.values()])
 				syncHealth.recordSuccess()
 			} catch (error) {
 				if (isStale()) return
 				syncHealth.recordFailure()
 				handleError(error, loadErrorLabel)
+			} finally {
+				if (updatingItems === updates) updatingItems = null
 			}
-		})
+		}, afterCurrent)
 	}
 
 	useAlertDrivenStatusRefresh({
@@ -179,11 +186,12 @@ export const createSnapshotModbusIntegration = <
 		onSnapshotUpdated: (event) => {
 			patchStatusItems((event.items || []) as TItem[])
 		},
+		onReconnect: () => void loadStatusSnapshot(undefined, true),
 	})
 
 	useWsFallbackPolling({
-		callback: () => loadStatusSnapshot({ force: true }),
-		active: canSubscribe,
+		callback: () => loadStatusSnapshot(),
+		active: () => snapshotWs.isStarted.value && canSubscribe.value,
 	})
 
 	const handleVisibilityChange = () => {
@@ -215,7 +223,10 @@ export const createSnapshotModbusIntegration = <
 		preloadDeviceInfos: () => preloadDeviceInfos(zonesRef.value),
 		loadStatusSnapshot,
 		startSnapshotSync: () => snapshotWs.start(),
-		stopSnapshotSync: () => snapshotWs.stop(),
+		stopSnapshotSync: () => {
+			snapshotWs.stop()
+			race.invalidate()
+		},
 		handleVisibilityChange,
 		patchOptimisticManualAlarm:
 			optimisticPatch === "manualAlarm" ? patchOptimisticManualAlarm : noopManualAlarm,

@@ -18,26 +18,33 @@ const DEFAULT_LICENSE: LicenseState = {
 	licenseEntitlements: [],
 }
 
-let licenseFetchInFlight: Promise<LicenseState> | null = null
+type LicenseFetch = { token: string | null; owner: string | null; promise: Promise<LicenseState> }
+const licenseFetches = new WeakMap<ReturnType<typeof useNuxtApp>, LicenseFetch>()
 
 export const useLicense = () => {
-	const { isAuthenticated } = useAuth()
+	const nuxtApp = useNuxtApp()
+	const { isAuthenticated, user } = useAuth()
 	const { request } = useApiBase()
+	const token = useState<string | null>("auth_token")
 
 	const license = useState<LicenseState>("license_state", () => DEFAULT_LICENSE)
 	const isLoading = useState<boolean>("license_is_loading", () => false)
 	const lastLoadedAt = useState<number>("license_last_loaded_at", () => 0)
+	const loadedFor = useState<string | null>("license_loaded_for", () => null)
+	const owner = computed(() => user.value ? `${user.value.id}:${user.value.role}` : null)
 
 	const setLicense = (next: LicenseState) => {
 		license.value = next
 		lastLoadedAt.value = Date.now()
+		loadedFor.value = owner.value
 	}
 
 	const clearLicense = () => {
 		license.value = DEFAULT_LICENSE
 		lastLoadedAt.value = 0
 		isLoading.value = false
-		licenseFetchInFlight = null
+		loadedFor.value = null
+		licenseFetches.delete(nuxtApp)
 	}
 
 	const fetchLicense = async (options: { force?: boolean } = {}) => {
@@ -46,46 +53,59 @@ export const useLicense = () => {
 			return license.value
 		}
 		const force = options.force === true
+		const requestToken = token.value
+		const requestOwner = owner.value
+		const inFlight = licenseFetches.get(nuxtApp)
+		if (!force && inFlight && inFlight.token === requestToken && inFlight.owner === requestOwner) {
+			return inFlight.promise
+		}
+		if (loadedFor.value !== requestOwner) clearLicense()
 		if (!force && Date.now() - lastLoadedAt.value < 15_000) return license.value
-		if (licenseFetchInFlight) return licenseFetchInFlight
+		const stillCurrent = () =>
+			token.value === requestToken && owner.value === requestOwner &&
+			licenseFetches.get(nuxtApp)?.promise === pending
 
-		licenseFetchInFlight = (async () => {
+		const pending: Promise<LicenseState> = (async () => {
 			isLoading.value = true
 			try {
-				const res = await request<LicenseState>("/license", { method: "GET" })
-				setLicense(res)
-				return res
+				const res = await request<LicenseState>("/license", force ? { cache: "no-store" } : undefined)
+				if (stillCurrent()) setLicense(res)
+				return license.value
 			} catch (error) {
-				if (isApiRateLimitError(error) && lastLoadedAt.value > 0) {
+				if (!stillCurrent() || (isApiRateLimitError(error) && lastLoadedAt.value > 0)) {
 					return license.value
 				}
 				throw error
 			} finally {
-				isLoading.value = false
-				licenseFetchInFlight = null
+				if (licenseFetches.get(nuxtApp)?.promise === pending) {
+					isLoading.value = false
+					licenseFetches.delete(nuxtApp)
+				}
 			}
 		})()
 
-		return licenseFetchInFlight
+		licenseFetches.set(nuxtApp, { token: requestToken, owner: requestOwner, promise: pending })
+		return pending
 	}
 
 	/** 鎖頭、路由守衛、首頁資料載入：一律依 GET /api/license（後端為 SSOT） */
 	const isFeatureLicensed = (featureKey: FeatureKey) => {
-		if (license.value.expired) return false
+		if (!isLoaded.value || license.value.expired) return false
 		return license.value.features.includes(featureKey)
 	}
 
 	const hasFeature = isFeatureLicensed
 	const canLoadFeature = isFeatureLicensed
 
-	const isLoaded = computed(() => lastLoadedAt.value > 0)
+	const isLoaded = computed(() =>
+		isAuthenticated.value && lastLoadedAt.value > 0 && loadedFor.value === owner.value
+	)
 
 	return {
-		license: readonly(license),
+		license: computed(() => isLoaded.value ? license.value : DEFAULT_LICENSE),
 		isLoading: readonly(isLoading),
 		isLoaded,
 		fetchLicense,
-		clearLicense,
 		hasFeature,
 		canLoadFeature,
 	}

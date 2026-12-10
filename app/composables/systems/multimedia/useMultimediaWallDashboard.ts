@@ -1,6 +1,7 @@
 import { useMultimediaDashboardApi } from "~/composables/systems/multimedia/useMultimediaDashboardApi"
 import type { MultimediaEnvReadingsSnapshot } from "~/types/multimedia"
 import { useImageCenter } from "~/composables/core/useImageCenter"
+import { usePolling } from "~/composables/monitoring/usePolling"
 import { formatDateInput } from "~/utils/dateUtils"
 import {
 	getAqiDerivedStatusFromReading,
@@ -56,6 +57,7 @@ export const useMultimediaWallDashboard = () => {
 	)
 	const now = useState(WALL_NOW_STATE_KEY, () => new Date())
 	const gateError = useState<string | null>(WALL_GATE_ERROR_STATE_KEY, () => null)
+	let active = false
 
 	const heroUrl = computed(() => resolveUrl(settings.value.heroImageUrl))
 	const isHeroVideo = computed(() =>
@@ -69,17 +71,19 @@ export const useMultimediaWallDashboard = () => {
 	)
 
 	const loadEnvSnapshot = async () => {
+		if (!active) return
 		if (!(settings.value.envDeviceIds || []).some((n) => Number.isFinite(n) && n > 0)) {
 			envSnapshot.value = { timestamp: new Date().toISOString(), data: {}, devices: [] }
 			return
 		}
 		try {
 			const res = await api.getEnvReadingsSnapshot()
+			if (!active) return
 			const snapshot = normalizeEnvSnapshotResponse(res)
 			if (snapshot) envSnapshot.value = snapshot
 			gateError.value = null
 		} catch (err) {
-			gateError.value = gateMessageFromError(err)
+			if (active) gateError.value = gateMessageFromError(err)
 		}
 	}
 
@@ -111,14 +115,14 @@ export const useMultimediaWallDashboard = () => {
 		),
 	)
 
+	const today = computed(() => formatDateInput(now.value))
 	const sortedAnnouncements = computed(() => {
-		const today = formatDateInput(new Date())
 		return [...(settings.value.announcements || [])]
 			.filter((a) => {
 				if (a.enabled === false) return false
 				const startKey = toDateKeyOrEmpty(a.startDate)
 				const endKey = toDateKeyOrEmpty(a.endDate)
-				return !startKey && !endKey ? true : isDateInRange(today, startKey, endKey)
+				return !startKey && !endKey ? true : isDateInRange(today.value, startKey, endKey)
 			})
 			.map((a, idx) => ({ a, idx }))
 			.sort((x, y) => Number(y.a.pinned) - Number(x.a.pinned) || x.idx - y.idx)
@@ -187,41 +191,41 @@ export const useMultimediaWallDashboard = () => {
 	)
 
 	let clockTimer: ReturnType<typeof setInterval> | null = null
-	let pollTimer: ReturnType<typeof setInterval> | null = null
+	const polling = usePolling({ callback: loadEnvSnapshot, interval: FALLBACK_POLL_MS })
 
 	onMounted(async () => {
+		active = true
 		try {
 			const res = await api.getSettings()
+			if (!active) return
 			Object.assign(settings.value, res.settings)
 			gateError.value = null
 		} catch (err) {
+			if (!active) return
 			gateError.value = gateMessageFromError(err)
 		}
 
 		await loadEnvSnapshot()
+		if (!active) return
 
 		clockTimer = setInterval(() => {
 			now.value = new Date()
 		}, 1000)
 
-		pollTimer = setInterval(() => {
-			void loadEnvSnapshot()
-		}, FALLBACK_POLL_MS)
+		polling.start()
 
 		announcementPager.start()
 		schedulePager.start()
 	})
 
 	onBeforeUnmount(() => {
+		active = false
+		polling.stop()
 		announcementPager.stop()
 		schedulePager.stop()
 		if (clockTimer) {
 			clearInterval(clockTimer)
 			clockTimer = null
-		}
-		if (pollTimer) {
-			clearInterval(pollTimer)
-			pollTimer = null
 		}
 	})
 
