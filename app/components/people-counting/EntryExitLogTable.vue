@@ -115,6 +115,11 @@
 									formatLogMask(log)
 								}}</span>
 							</template>
+							<template v-else-if="col === 'alcohol_value'">
+								<span class="people-log-cell text-sm 2xl:text-base">{{
+									formatLogAlcoholValue(log)
+								}}</span>
+							</template>
 							<template v-else-if="col === 'similarity'">
 								<span class="people-log-cell text-sm 2xl:text-base">{{
 									formatLogSimilarity(log)
@@ -186,6 +191,7 @@ import {
 	formatLogEventLabel,
 	formatLogVerifyMethod,
 	formatLogMask,
+	formatLogAlcoholValue,
 	formatLogSimilarity,
 	formatLogText,
 	getLogEventBadgeClass,

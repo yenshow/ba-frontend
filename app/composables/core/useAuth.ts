@@ -46,8 +46,12 @@ const isJwtDueForRefresh = (token: string): boolean => {
 };
 
 let sessionRefreshInFlight: Promise<void> | null = null;
-let permissionsHydrateInFlight: Promise<void> | null = null;
-let permissionsHydrateBackoffUntil = 0;
+type PermissionHydration = {
+	token: string
+	pending?: Promise<void>
+	backoffUntil: number
+}
+const permissionHydrations = new WeakMap<ReturnType<typeof useNuxtApp>, PermissionHydration>();
 let stopSessionRefresh: (() => void) | null = null;
 
 const isAdminRole = (role: string | undefined | null): boolean => role === "admin";
@@ -81,6 +85,7 @@ export const useDeviceEnableFeature = () => {
 };
 
 export const useAuth = () => {
+	const nuxtApp = useNuxtApp();
 	const userApi = useUserApi();
 	const {
 		user,
@@ -149,36 +154,43 @@ export const useAuth = () => {
 	/** Cookie 僅還原 role／id；permissions 須經 /users/me 載入後才可判斷模組鎖定 */
 	const ensurePermissionsHydrated = async () => {
 		if (isPermissionsHydrated.value) return;
-		if (!token.value) return;
-		if (Date.now() < permissionsHydrateBackoffUntil) return;
-		if (permissionsHydrateInFlight) return permissionsHydrateInFlight;
+		const currentToken = token.value;
+		if (!currentToken) return;
+		let hydration = permissionHydrations.get(nuxtApp);
+		if (hydration?.token !== currentToken) {
+			hydration = { token: currentToken, backoffUntil: 0 };
+			permissionHydrations.set(nuxtApp, hydration);
+		}
+		if (Date.now() < hydration.backoffUntil) return;
+		if (hydration.pending) return hydration.pending;
 
-		permissionsHydrateInFlight = (async () => {
+		hydration.pending = (async () => {
 			try {
 				await fetchUser();
-				permissionsHydrateBackoffUntil = 0;
+				hydration.backoffUntil = 0;
 			} catch (error) {
 				// 401 已由 useApiBase 清 session；429 退避避免 route-guard 連打
 				if (isApiRateLimitError(error)) {
-					permissionsHydrateBackoffUntil =
+					hydration.backoffUntil =
 						Date.now() + PERMISSIONS_HYDRATE_RATE_LIMIT_BACKOFF_MS;
 				}
 			} finally {
-				permissionsHydrateInFlight = null;
+				hydration.pending = undefined;
 			}
 		})();
 
-		return permissionsHydrateInFlight;
+		return hydration.pending;
 	};
 
 	/** 中控室 7×24：剩餘壽命低於閾值時向後端換發新 JWT */
 	const refreshSessionIfNeeded = async () => {
-		if (!token.value) return;
-		if (isLocalTokenStale(token.value)) {
+		const currentToken = token.value;
+		if (!currentToken) return;
+		if (isLocalTokenStale(currentToken)) {
 			await handleUnauthorized();
 			return;
 		}
-		if (!isJwtDueForRefresh(token.value)) {
+		if (!isJwtDueForRefresh(currentToken)) {
 			return;
 		}
 		if (sessionRefreshInFlight) return sessionRefreshInFlight;
@@ -186,11 +198,11 @@ export const useAuth = () => {
 		sessionRefreshInFlight = (async () => {
 			try {
 				const res = await userApi.refreshSession();
-				if (res.refreshed && res.token) {
+				if (token.value === currentToken && res.refreshed && res.token) {
 					persistSession(res.user, res.token);
 				}
 			} catch (error) {
-				if (isApiUnauthorizedError(error)) {
+				if (token.value === currentToken && isApiUnauthorizedError(error)) {
 					await handleUnauthorized();
 				}
 			} finally {

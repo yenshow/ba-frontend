@@ -345,6 +345,8 @@ export const setupDebouncedRefetchListeners = (
 
 		try {
 			await Promise.resolve(onRefetch(eventPayload));
+		} catch (error) {
+			log.error("資料重新載入失敗", { error });
 		} finally {
 			isLoading.value = false;
 			if (pendingRefetch) {
@@ -355,12 +357,9 @@ export const setupDebouncedRefetchListeners = (
 	};
 
 	const triggerRefetch = (payload?: unknown) => {
-		if (payload !== undefined) {
-			pendingPayload =
-				typeof options.mergePayload === "function"
-					? options.mergePayload(pendingPayload, payload)
-					: payload;
-		}
+		pendingPayload = options.mergePayload
+			? options.mergePayload(pendingPayload, payload)
+			: payload;
 		if (debounceTimer) clearTimeout(debounceTimer);
 		debounceTimer = setTimeout(() => {
 			debounceTimer = null;
@@ -392,6 +391,8 @@ export const setupDebouncedRefetchListeners = (
 		}
 		if (!isConnected.value || !resolveEnabled(options.enabled)) {
 			clearScheduleTimers();
+			pendingPayload = undefined;
+			pendingRefetch = false;
 			return;
 		}
 		for (const { event, fn, enabled } of wrappedHandlers) {
@@ -404,13 +405,15 @@ export const setupDebouncedRefetchListeners = (
 		...(options.enabled ? [options.enabled] : []),
 		...bindings.flatMap((b) => (b.enabled ? [b.enabled] : [])),
 	];
-	watch(watchSources, syncListeners, { immediate: true });
+	const stopWatch = watch(watchSources, syncListeners, { immediate: true });
 
 	return () => {
+		stopWatch();
 		for (const { event, fn } of wrappedHandlers) {
 			off(event, fn);
 		}
 		clearScheduleTimers();
+		pendingPayload = undefined;
 		pendingRefetch = false;
 	};
 };

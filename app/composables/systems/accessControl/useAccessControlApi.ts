@@ -68,7 +68,16 @@ export type SetFingerPrintPayload = {
 	enableCardReader?: number[]
 }
 
-/** ISAPI RemoteControlDoor cmd */
+export type SoyalDoorEndpoint = {
+	locationId: number
+	role: "entry" | "exit"
+	area: number
+	node: number
+	door: number
+	ioBank: "Main" | "WG"
+}
+
+/** RemoteControlDoor cmd */
 export type RemoteDoorCmd = "open" | "close" | "alwaysOpen" | "alwaysClose"
 
 export const useAccessControlApi = () => {
@@ -177,9 +186,9 @@ export const useAccessControlApi = () => {
 		/** 遠端門控（RemoteControlDoor） */
 		controlRemoteDoor: (
 			deviceId: number,
-			body: { cmd: RemoteDoorCmd; doorNo?: number }
+			body: { cmd: RemoteDoorCmd; doorNo?: number; soyalEndpoint?: SoyalDoorEndpoint }
 		) => {
-			return request<{ success: boolean; doorNo: number; cmd: string }>(
+			return request<{ success: boolean; doorNo: number; cmd: string; status?: "command_acked" }>(
 				`/access-control/devices/${deviceId}/remote-control-door`,
 				{
 					method: "PUT",

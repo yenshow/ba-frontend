@@ -212,6 +212,7 @@ export interface SyncLocationCandidate {
 	has_password: boolean;
 	has_card: boolean;
 	fingerprint_count: number;
+	soyal_card?: { status: string; at: number | string | null };
 	needs_sync?: boolean;
 	needs_sync_steps?: Array<"user_info" | "face" | "card" | "fingerprint" | string>;
 	last_sync?: {

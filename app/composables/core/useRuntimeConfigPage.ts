@@ -1,3 +1,4 @@
+import { onBeforeRouteLeave } from "vue-router"
 import { TOAST } from "~/config/toastCatalog"
 import { useApiBase } from "~/composables/core/useApiBase";
 import { useAdminOnly } from "~/composables/core/useAuth";
@@ -21,13 +22,9 @@ type RuntimeConfigSaveResponse = {
 	applied: boolean;
 };
 
-export type UseRuntimeConfigPageOptions = {
-	autoSave?: boolean;
-	autoSaveDebounceMs?: number;
-};
+const AUTO_SAVE_DELAY_MS = 600;
 
-export const useRuntimeConfigPage = (options: UseRuntimeConfigPageOptions = {}) => {
-	const { autoSave = false, autoSaveDebounceMs = 600 } = options;
+export const useRuntimeConfigPage = () => {
 	const { request } = useApiBase();
 	const canAdmin = useAdminOnly();
 	const toast = useToast();
@@ -41,94 +38,114 @@ export const useRuntimeConfigPage = (options: UseRuntimeConfigPageOptions = {}) 
 
 	const formDisabled = computed(() => isLoading.value || isSaving.value || !canAdmin.value);
 
-	const isHydrating = ref(true);
-	let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
-	let savedSnapshot = "";
+	let autoSaveTimer: ReturnType<typeof setTimeout> | null = null
+	let pendingSave: Promise<boolean> | null = null
+	const savedSnapshot = ref("")
 
-	const snapshotForm = () => JSON.stringify(form);
+	const formSnapshot = computed(() => JSON.stringify(form))
+	const hasUnsavedChanges = computed(() => Boolean(schema.value) && formSnapshot.value !== savedSnapshot.value)
 
 	const applyPayload = (data: RuntimeConfigResponse) => {
-		isHydrating.value = true;
-		schema.value = data.schema;
-		Object.assign(form, mergeRuntimeFormValues(data.schema, data.values));
-		Object.assign(form, decorateRuntimeFormExtras(data.values));
-		savedSnapshot = snapshotForm();
-		nextTick(() => {
-			isHydrating.value = false;
-		});
-	};
+		schema.value = data.schema
+		Object.assign(form, mergeRuntimeFormValues(data.schema, data.values), decorateRuntimeFormExtras(data.values))
+		savedSnapshot.value = formSnapshot.value
+	}
+
+	const readRuntimeConfig = () => request<RuntimeConfigResponse>("/runtime-config", { cache: "no-store" })
 
 	const fetchRuntimeConfig = async () => {
-		if (!canAdmin.value) return;
-		isLoading.value = true;
-		loadError.value = null;
+		if (!canAdmin.value) return
 		try {
-			const data = await request<RuntimeConfigResponse>("/runtime-config", {
-				method: "GET",
-			});
-			applyPayload(data);
-		} catch (e) {
-			loadError.value = handleError(e, "載入營運設定失敗") ?? "載入營運設定失敗";
+			applyPayload(await readRuntimeConfig())
+		} catch (error) {
+			loadError.value = handleError(error, "載入營運設定失敗") ?? "載入營運設定失敗"
 		} finally {
-			isLoading.value = false;
+			isLoading.value = false
 		}
-	};
+	}
 
-	const handleSave = async (saveOptions: { silent?: boolean; fromAutoSave?: boolean } = {}) => {
+	const clearAutoSave = () => {
+		if (autoSaveTimer) clearTimeout(autoSaveTimer)
+		autoSaveTimer = null
+	}
+
+	const save = async (silent: boolean) => {
 		if (!canAdmin.value) {
-			if (!saveOptions.silent) toast.warning(TOAST.ADMIN_ONLY_RUNTIME_CONFIG);
-			return false;
+			if (!silent) toast.warning(TOAST.ADMIN_ONLY_RUNTIME_CONFIG)
+			return false
 		}
-		if (!schema.value) return false;
+		if (!schema.value || !hasUnsavedChanges.value) return true
 
-		const validationError = validateRuntimeConfigForSave(schema.value, form);
+		const payload = buildRuntimePayloadForSave(schema.value, form)
+		const validationError = validateRuntimeConfigForSave(form, payload)
 		if (validationError) {
-			if (!saveOptions.silent || saveOptions.fromAutoSave) toast.warning(validationError);
-			return false;
+			toast.warning(validationError)
+			return false
 		}
 
-		const payload = buildRuntimePayloadForSave(schema.value, form);
-		isSaving.value = true;
+		const snapshot = formSnapshot.value
+		isSaving.value = true
 		try {
 			const data = await request<RuntimeConfigSaveResponse>("/runtime-config", {
 				method: "PUT",
 				body: { values: payload },
-			});
-			if (!saveOptions.silent) {
-				toast[data.applied ? "success" : "info"](data.message);
+			})
+			savedSnapshot.value = snapshot
+			if (!silent) toast[data.applied ? "success" : "info"](data.message)
+			try {
+				const normalized = await readRuntimeConfig()
+				if (formSnapshot.value === snapshot) applyPayload(normalized)
+			} catch (error) {
+				handleError(error, "已儲存，但重新載入營運設定失敗")
 			}
-			await fetchRuntimeConfig();
-			return true;
-		} catch (e) {
-			handleError(e, "儲存失敗");
-			return false;
+			return true
+		} catch (error) {
+			handleError(error, "儲存失敗")
+			return false
 		} finally {
-			isSaving.value = false;
+			isSaving.value = false
 		}
-	};
-
-	const scheduleAutoSave = () => {
-		if (!autoSave || isHydrating.value || isLoading.value || !schema.value || !canAdmin.value) return;
-		if (snapshotForm() === savedSnapshot) return;
-
-		if (autoSaveTimer) clearTimeout(autoSaveTimer);
-		autoSaveTimer = setTimeout(() => {
-			autoSaveTimer = null;
-			void handleSave({ silent: true, fromAutoSave: true });
-		}, autoSaveDebounceMs);
-	};
-
-	if (autoSave) {
-		watch(form, scheduleAutoSave, { deep: true });
 	}
 
-	onMounted(() => {
-		void fetchRuntimeConfig();
-	});
+	const handleSave = (saveOptions: { silent?: boolean } = {}): Promise<boolean> => {
+		clearAutoSave()
+		pendingSave ??= save(saveOptions.silent === true).finally(() => {
+			pendingSave = null
+		})
+		return pendingSave
+	}
 
+	const scheduleAutoSave = () => {
+		clearAutoSave()
+		if (isLoading.value || isSaving.value || !hasUnsavedChanges.value || !canAdmin.value) return
+		autoSaveTimer = setTimeout(() => void handleSave({ silent: true }), AUTO_SAVE_DELAY_MS)
+	}
+
+	watch(formSnapshot, scheduleAutoSave)
+
+	onBeforeRouteLeave(async () => {
+		if (!canAdmin.value) return true
+		if (pendingSave && !await pendingSave) return false
+		return !hasUnsavedChanges.value || await handleSave({ silent: true })
+	})
+
+	const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+		if (!hasUnsavedChanges.value || !canAdmin.value) return
+		event.preventDefault()
+		event.returnValue = true
+	}
+
+	watch(hasUnsavedChanges, (dirty) => {
+		if (typeof window === "undefined") return
+		if (dirty) window.addEventListener("beforeunload", warnBeforeUnload)
+		else window.removeEventListener("beforeunload", warnBeforeUnload)
+	})
+
+	onMounted(() => void fetchRuntimeConfig())
 	onBeforeUnmount(() => {
-		if (autoSaveTimer) clearTimeout(autoSaveTimer);
-	});
+		clearAutoSave()
+		window.removeEventListener("beforeunload", warnBeforeUnload)
+	})
 
 	return {
 		schema,
@@ -137,6 +154,7 @@ export const useRuntimeConfigPage = (options: UseRuntimeConfigPageOptions = {}) 
 		isSaving,
 		loadError,
 		formDisabled,
+		hasUnsavedChanges,
 		handleSave,
 	};
 };

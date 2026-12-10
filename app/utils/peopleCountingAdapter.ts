@@ -64,6 +64,8 @@ export const convertApiLogToFrontend = (
 		eventLabel?: string | null;
 		verifyMethod?: string | null;
 		mask?: string | null;
+		alcoholValue?: number | null;
+		alcoholUnit?: string | null;
 		similarity?: number | null;
 		timestamp: string;
 		deviceScreenshotUrl: string;
@@ -88,6 +90,14 @@ export const convertApiLogToFrontend = (
 		mask:
 			log.mask != null && String(log.mask).trim() !== ""
 				? String(log.mask).trim()
+				: undefined,
+		alcoholValue:
+			log.alcoholValue != null && Number.isFinite(Number(log.alcoholValue))
+				? Number(log.alcoholValue)
+				: undefined,
+		alcoholUnit:
+			log.alcoholUnit != null && String(log.alcoholUnit).trim() !== ""
+				? String(log.alcoholUnit).trim()
 				: undefined,
 		similarity:
 			log.similarity != null && Number.isFinite(Number(log.similarity))

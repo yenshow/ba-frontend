@@ -1,14 +1,13 @@
 const DEFAULT_PRODUCT_CODE = "YS One Site";
-const DEFAULT_APP_VERSION = "1.0.0";
 
 const formatProductVersion = (productCode: string, appVersion: string) =>
-	`${productCode} v${appVersion}`;
+	appVersion ? `${productCode} v${appVersion}` : productCode;
 
 /** 登入頁產品版本；打包後由 /ba-version.json 覆蓋（與 repo VERSION 同步） */
 export const useProductVersionDisplay = () => {
 	const config = useRuntimeConfig().public;
 	const productCode = String(config.productCode || DEFAULT_PRODUCT_CODE);
-	const appVersion = String(config.appVersion || DEFAULT_APP_VERSION);
+	const appVersion = String(config.appVersion || "");
 	const display = ref(formatProductVersion(productCode, appVersion));
 
 	onMounted(async () => {

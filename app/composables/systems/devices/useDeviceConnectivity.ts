@@ -1,5 +1,5 @@
-import { computed, ref, watch, type Ref } from "vue"
-import type { DeviceConnectivityStatus } from "~/types/device"
+import { onScopeDispose, ref, watch, type Ref } from "vue"
+import type { DeviceConnectivityDisplayStatus, DeviceConnectivityStatus } from "~/types/device"
 import { useDeviceApi } from "~/composables/systems/devices/useDeviceApi"
 import { DEVICE_CONNECTIVITY_DEBOUNCE_MS } from "~/utils/realtimeTiming"
 
@@ -9,6 +9,18 @@ const toSortedUniqueIds = (ids: number[]) => {
 	return [...new Set(ids.filter((n) => Number.isFinite(n)))].sort((a, b) => a - b)
 }
 
+const labels: Readonly<Record<DeviceConnectivityDisplayStatus, string>> = {
+	online: "線上",
+	offline: "離線",
+	unknown: "尚未取得狀態",
+}
+
+const badgeClasses: Record<DeviceConnectivityDisplayStatus, string> = {
+	online: "bg-sky-500/20 text-sky-200",
+	offline: "bg-zinc-500/20 text-zinc-200",
+	unknown: "bg-white/10 text-white/65",
+}
+
 export const useDeviceConnectivity = (options?: { debounceMs?: number }) => {
 	const debounceMs = Math.max(0, Number(options?.debounceMs ?? DEVICE_CONNECTIVITY_DEBOUNCE_MS))
 
@@ -16,80 +28,59 @@ export const useDeviceConnectivity = (options?: { debounceMs?: number }) => {
 
 	const connectivityByDeviceId = ref<Record<number, DeviceConnectivityStatus>>({})
 	const isLoadingByDeviceId = ref<Record<number, boolean>>({})
+	const revisions = new Map<number, number>()
+	let revision = 0
 
-	const labels = computed<Record<DeviceConnectivityStatus, string>>(() => ({
-		online: "線上",
-		offline: "離線",
-	}))
+	const getBadgeClass = (status: DeviceConnectivityDisplayStatus) => badgeClasses[status]
 
-	const getBadgeClass = (status: DeviceConnectivityStatus) => {
-		const classes: Record<DeviceConnectivityStatus, string> = {
-			online: "bg-sky-500/20 text-sky-200",
-			offline: "bg-zinc-500/20 text-zinc-200",
-		}
-		return classes[status] || classes.offline
-	}
-
-	const getStatus = (deviceId: number): DeviceConnectivityStatus => {
-		return connectivityByDeviceId.value[deviceId] || "offline"
+	const getStatus = (deviceId: number): DeviceConnectivityDisplayStatus => {
+		return connectivityByDeviceId.value[deviceId] ?? "unknown"
 	}
 
 	const isLoading = (deviceId: number) => Boolean(isLoadingByDeviceId.value[deviceId])
-
-	const applySnapshot = (items: DeviceConnectivitySnapshotItem[]) => {
-		const next = { ...connectivityByDeviceId.value }
-		const nextLoading = { ...isLoadingByDeviceId.value }
-		;(items || []).forEach((it) => {
-			if (!it?.device_id) return
-			next[it.device_id] = it.status === "online" ? "online" : "offline"
-			nextLoading[it.device_id] = false
-		})
-		connectivityByDeviceId.value = next
-		isLoadingByDeviceId.value = nextLoading
-	}
 
 	const refresh = async (rawIds: number[]) => {
 		const ids = toSortedUniqueIds(rawIds || [])
 		if (ids.length === 0) return
 
-		// loading（由 UI 顯示讀取中）
-		const nextLoading = { ...isLoadingByDeviceId.value }
-		ids.forEach((id) => {
-			if (!connectivityByDeviceId.value[id]) nextLoading[id] = true
-		})
-		isLoadingByDeviceId.value = nextLoading
+		const requestRevision = ++revision
+		for (const id of ids) {
+			revisions.set(id, requestRevision)
+			if (!connectivityByDeviceId.value[id]) isLoadingByDeviceId.value[id] = true
+		}
 
+		let items: DeviceConnectivitySnapshotItem[] = []
 		try {
 			const res = await deviceApi.getDeviceConnectivity({ device_ids: ids })
-			applySnapshot(res.items || [])
-
-			// 保底：沒有回到的 id 視為離線，避免卡住 loading
-			const next = { ...connectivityByDeviceId.value }
-			const finalLoading = { ...isLoadingByDeviceId.value }
-			ids.forEach((id) => {
-				if (!next[id]) next[id] = "offline"
-				finalLoading[id] = false
-			})
-			connectivityByDeviceId.value = next
-			isLoadingByDeviceId.value = finalLoading
+			items = res.items || []
 		} catch {
-			// API 失敗：當前批次全部視為離線並結束 loading
-			const next = { ...connectivityByDeviceId.value }
-			const finalLoading = { ...isLoadingByDeviceId.value }
-			ids.forEach((id) => {
-				if (!next[id]) next[id] = "offline"
-				finalLoading[id] = false
-			})
-			connectivityByDeviceId.value = next
-			isLoadingByDeviceId.value = finalLoading
+			// 保留最後取得的設備狀態。
+		}
+
+		for (const it of items) {
+			if (!it?.device_id || revisions.get(it.device_id) !== requestRevision) continue
+			if (it.status !== "online" && it.status !== "offline") continue
+			connectivityByDeviceId.value[it.device_id] = it.status
+		}
+		for (const id of ids) {
+			if (revisions.get(id) === requestRevision) delete isLoadingByDeviceId.value[id]
 		}
 	}
 
 	let debounceTimer: ReturnType<typeof setTimeout> | null = null
 	const refreshDebounced = (ids: number[]) => {
 		if (debounceTimer) clearTimeout(debounceTimer)
-		debounceTimer = setTimeout(() => void refresh(ids), debounceMs)
+		debounceTimer = setTimeout(() => {
+			debounceTimer = null
+			void refresh(ids)
+		}, debounceMs)
 	}
+	const cancelPendingRefresh = () => {
+		if (debounceTimer) clearTimeout(debounceTimer)
+		debounceTimer = null
+		revisions.clear()
+	}
+	onScopeDispose(cancelPendingRefresh)
 
 	const bindDeviceIds = (deviceIds: Ref<number[]>) => {
 		watch(
@@ -100,28 +91,21 @@ export const useDeviceConnectivity = (options?: { debounceMs?: number }) => {
 	}
 
 	const reset = () => {
+		cancelPendingRefresh()
 		connectivityByDeviceId.value = {}
 		isLoadingByDeviceId.value = {}
 	}
 
 	const removeDevice = (deviceId: number) => {
-		const next = { ...connectivityByDeviceId.value }
-		delete next[deviceId]
-		connectivityByDeviceId.value = next
-
-		const nextLoading = { ...isLoadingByDeviceId.value }
-		delete nextLoading[deviceId]
-		isLoadingByDeviceId.value = nextLoading
+		revisions.delete(deviceId)
+		delete connectivityByDeviceId.value[deviceId]
+		delete isLoadingByDeviceId.value[deviceId]
 	}
 
 	const applyWsStatus = (deviceId: number, status: "online" | "offline") => {
-		const next = { ...connectivityByDeviceId.value }
-		next[deviceId] = status
-		connectivityByDeviceId.value = next
-
-		const nextLoading = { ...isLoadingByDeviceId.value }
-		nextLoading[deviceId] = false
-		isLoadingByDeviceId.value = nextLoading
+		revisions.set(deviceId, ++revision)
+		connectivityByDeviceId.value[deviceId] = status
+		delete isLoadingByDeviceId.value[deviceId]
 	}
 
 	return {

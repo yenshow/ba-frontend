@@ -311,8 +311,10 @@
 															<p class="mt-0.5 text-sm text-white/55 2xl:text-base">
 																Main 門
 																{{ n.main?.door == null ? "—" : n.main.door ? "開" : "關" }}
+												（繼電器 {{ n.main?.doorRelay == null ? "—" : n.main.doorRelay ? "ON" : "OFF" }}）
 																／ WG 門
 																{{ n.wg?.door == null ? "—" : n.wg.door ? "開" : "關" }}
+												（繼電器 {{ n.wg?.doorRelay == null ? "—" : n.wg.doorRelay ? "ON" : "OFF" }}）
 															</p>
 														</div>
 														<span
@@ -618,7 +620,7 @@ const deviceIdsInPage = computed(() =>
 );
 deviceConnectivity.bindDeviceIds(deviceIdsInPage);
 
-const connectivityLabels = computed(() => deviceConnectivity.labels.value);
+const connectivityLabels = deviceConnectivity.labels;
 
 const dateSortOptions = [
 	{ value: "desc", label: "由新到舊" },

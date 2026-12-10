@@ -170,7 +170,6 @@
 											type="password"
 											required
 											autocomplete="new-password"
-											minlength="15"
 											class="form-input"
 										/>
 									</label>
@@ -675,7 +674,7 @@ const confirmResetPassword = (user: User) => {
 	confirmDialog.show({
 		title: "重設密碼",
 		message: `確定要重設「${user.username}」的密碼嗎？`,
-		details: "系統將核發隨機暫密；對方登入後必須立即變更密碼。",
+		details: "系統會將這個帳號的密碼重設為預設密碼。",
 		type: "warning",
 		confirmText: "重設",
 		cancelText: "取消",
@@ -699,26 +698,7 @@ const handleConfirmDialog = async () => {
 	if (confirmMode.value === "resetPassword") {
 		try {
 			const result = await userApi.updatePassword(id, {})
-			const temp = result.temporaryPassword
-			if (temp) {
-				confirmDialog.show({
-					title: "隨機暫密",
-					message: `請立即複製並交給「${target.username}」：`,
-					details: temp,
-					type: "warning",
-					confirmText: "已複製／關閉",
-					cancelText: "",
-				})
-				confirmMode.value = null
-				try {
-					await navigator.clipboard.writeText(temp)
-					toast.success("已重設並複製暫密到剪貼簿")
-				} catch {
-					toast.success(result.message || "密碼已重設（請手動複製暫密）")
-				}
-			} else {
-				toast.success(result.message || "密碼已重設")
-			}
+			toast.success(result.message || "密碼已重設")
 		} catch (error) {
 			handleApiError(error, "重設密碼失敗")
 		} finally {

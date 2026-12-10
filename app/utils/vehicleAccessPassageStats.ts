@@ -185,13 +185,20 @@ export const parseVehicleAccessEventLocationIds = (payload?: unknown): number[] 
 	if (!payload || typeof payload !== "object") return null;
 	const p = payload as { locationId?: unknown; locationIds?: unknown };
 	if (Array.isArray(p.locationIds) && p.locationIds.length > 0) {
-		return [
+		const ids = [
 			...new Set(
 				p.locationIds.map(Number).filter((n) => Number.isFinite(n) && n > 0)
 			),
 		];
+		if (ids.length) return ids;
 	}
 	const single = Number(p.locationId);
 	if (Number.isFinite(single) && single > 0) return [single];
 	return null;
 };
+
+export const mergeVehicleAccessEventLocations = (previous: unknown, next: unknown) => {
+	const latest = parseVehicleAccessEventLocationIds(next)
+	const earlier = previous === undefined ? [] : parseVehicleAccessEventLocationIds(previous)
+	return earlier && latest ? { locationIds: [...new Set([...earlier, ...latest])] } : null
+}

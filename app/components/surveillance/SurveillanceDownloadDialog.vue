@@ -367,10 +367,11 @@ const handleStartDownload = async () => {
 	isQueueRunning.value = true
 	emit("update:running", true)
 	abortController = new AbortController()
+	const { signal } = abortController
 	const nvrId = props.nvrId
 	try {
 		for (const row of selectedRows.value) {
-			if (abortController.signal.aborted) {
+			if (signal.aborted) {
 				row.status = "cancelled"
 				row.progress = 0
 				continue
@@ -389,7 +390,8 @@ const handleStartDownload = async () => {
 			row.message = ""
 			row.filename = ""
 			try {
-				const search = await nvrApi.searchRecordings(nvrId, { trackId, startTime, endTime })
+				const search = await nvrApi.searchRecordings(nvrId, { trackId, startTime, endTime }, signal)
+				signal.throwIfAborted()
 				if (!(search.matches || []).length) {
 					row.status = "empty"
 					row.progress = 0
@@ -399,13 +401,14 @@ const handleStartDownload = async () => {
 					nvrId,
 					{ trackId, startTime, endTime },
 					{
-						signal: abortController.signal,
+						signal,
 						onProgress: (loaded, total) => {
 							row.progress =
 								total && total > 0 ? Math.min(99, Math.round((loaded / total) * 100)) : 0
 						},
 					}
 				)
+				signal.throwIfAborted()
 				const stamp = `${row.startDate}-${row.startTime.replace(/:/g, "")}`
 				row.filename = `nvr-${nvrId}-ch-${trackId}-${stamp}.mp4`
 				row.objectUrl = URL.createObjectURL(blob)
@@ -413,7 +416,7 @@ const handleStartDownload = async () => {
 				row.progress = 0
 				triggerBrowserDownload(row.objectUrl, row.filename)
 			} catch (error) {
-				if (abortController.signal.aborted) {
+				if (signal.aborted) {
 					row.status = "cancelled"
 					row.progress = 0
 					continue

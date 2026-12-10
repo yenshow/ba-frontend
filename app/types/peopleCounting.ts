@@ -150,6 +150,10 @@ export interface PeopleCountingLog {
 	verifyMethod?: string | null
 	/** 口罩：有／無；unknown／缺值為 null（僅門禁 ISAPI） */
 	mask?: string | null
+	/** 酒精濃度數值（僅門禁 ISAPI alcoholDetectionInfo） */
+	alcoholValue?: number | null
+	/** 酒精濃度單位：mg/100ml｜mg/L */
+	alcoholUnit?: string | null
 	/** 人臉比對準確度（0–100，僅人臉辨識模式） */
 	similarity?: number | null
 	employeeId?: string // 工號（用於非名單人員）

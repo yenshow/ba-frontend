@@ -22,10 +22,11 @@ import {
 } from "~/utils/apiError"
 import { markApiRateLimitedFromError } from "~/utils/apiRateLimitGate"
 
-// GET 同 URL 同時間去重（避免多個元件/多個 watch 同步觸發造成 burst）
-const inFlightGetRequests = new Map<string, Promise<unknown>>()
-
-let permissionRefreshInFlight: Promise<void> | null = null
+type RequestState = {
+	gets: Map<string, Promise<unknown>>
+	permissionRefreshes: Map<string | null, Promise<void>>
+}
+const requestStates = new WeakMap<ReturnType<typeof useNuxtApp>, RequestState>()
 
 type RequestOptions = Omit<RequestInit, "body"> & {
 	timeout?: number
@@ -33,6 +34,16 @@ type RequestOptions = Omit<RequestInit, "body"> & {
 	/** API 失敗時的操作情境，供錯誤文案 fallback */
 	errorContext?: ErrorContext
 	onProgress?: (loaded: number, total: number | null) => void
+}
+
+function createDeadline(signal: AbortSignal | null | undefined, timeout: number) {
+	if (!Number.isFinite(timeout) || timeout <= 0) return { signal, clear: () => {} }
+	const controller = new AbortController()
+	const timer = setTimeout(() => controller.abort(new Error("timeout")), timeout)
+	return {
+		signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
+		clear: () => clearTimeout(timer),
+	}
 }
 
 const toApiErrorCode = (code: string): ApiErrorCode => {
@@ -64,6 +75,12 @@ export const useApiBase = () => {
 	const runWithNuxtContext = async <T>(fn: () => T | Promise<T>): Promise<T> =>
 		await nuxtApp.runWithContext(fn)
 	const authToken = useState<string | null>("auth_token")
+	let requestState = requestStates.get(nuxtApp)
+	if (!requestState) {
+		requestState = { gets: new Map(), permissionRefreshes: new Map() }
+		requestStates.set(nuxtApp, requestState)
+	}
+	const { gets, permissionRefreshes } = requestState
 
 	const getAuthHeaders = (): HeadersInit => {
 		const token = authToken.value
@@ -81,32 +98,36 @@ export const useApiBase = () => {
 	const throwApiRequestError = async (
 		error: unknown,
 		path: string,
-		options?: { fallbackStatus?: number; context?: ErrorContext },
+		options: { token: string | null; fallbackStatus?: number; context?: ErrorContext },
 	): Promise<never> => {
 		const failure = parseBackendApiFailure(error, { path })
 		const statusCode = resolveFetchHttpStatus(error) ?? options?.fallbackStatus
 		const originalMessage =
 			failure.message || extractBackendApiErrorText(error, path) || undefined
 
+		const currentSession = authToken.value === options.token
 		if (
+			currentSession &&
 			statusCode === 403 &&
 			failure.backendCode === "PERMISSION_DENIED" &&
 			process.client
 		) {
-			if (!permissionRefreshInFlight) {
-				permissionRefreshInFlight = runWithNuxtContext(() => {
+			let refresh = permissionRefreshes.get(options.token)
+			if (!refresh) {
+				refresh = runWithNuxtContext(() => {
 					const { fetchUser } = useAuth()
 					return fetchUser()
 				})
 					.catch(() => undefined)
 					.finally(() => {
-						permissionRefreshInFlight = null
-					}) as Promise<void>
+						permissionRefreshes.delete(options.token)
+					})
+				permissionRefreshes.set(options.token, refresh)
 			}
-			await permissionRefreshInFlight
+			await refresh
 		}
 
-		if (statusCode === 401 && path.split("?")[0] !== "/users/login") {
+		if (currentSession && statusCode === 401 && path.split("?")[0] !== "/users/login") {
 			await runWithNuxtContext(async () => {
 				const { handleUnauthorized } = useAuthSession()
 				await handleUnauthorized()
@@ -267,19 +288,14 @@ export const useApiBase = () => {
 		const url = `${apiBase}${path}`
 		const method = String(options.method || "GET").toUpperCase()
 		const isFormData = options.body instanceof FormData
-		const baseHeaders = getAuthHeaders() as Record<string, string>
-		if (isFormData) {
-			delete baseHeaders["Content-Type"]
-		}
-		const headers: Record<string, string> = {
-			...baseHeaders,
-			"Cache-Control": "no-cache, no-store, must-revalidate",
-			Pragma: "no-cache",
-			...(options.headers as Record<string, string>),
-		}
+		const headers = new Headers(getAuthHeaders())
+		if (isFormData) headers.delete("Content-Type")
+		headers.set("Cache-Control", "no-cache, no-store, must-revalidate")
+		headers.set("Pragma", "no-cache")
+		new Headers(options.headers).forEach((value, name) => headers.set(name, value))
 		const timeout = options.timeout ?? 5000
 		const { timeout: _timeout, onProgress: _onProgress, ...fetcherOptions } = options
-		const contentType = String(headers["Content-Type"] || headers["content-type"] || "")
+		const contentType = headers.get("Content-Type") ?? ""
 		const shouldStringifyJsonBody =
 			!isFormData &&
 			fetcherOptions.body != null &&
@@ -295,17 +311,24 @@ export const useApiBase = () => {
 	const request = async <T>(path: string, options: RequestOptions = {}) => {
 		const { url, method, headers, timeout, fetcherOptions, finalBody } = buildRequestInit(path, options)
 
-		if (method === "GET") {
-			const existing = inFlightGetRequests.get(url) as Promise<T> | undefined
-			if (existing) return await existing
-		}
+		const token = authToken.value
+		// 自訂標頭、取消訊號或其他個別條件的 GET 需獨立執行。
+		const key = method === "GET" &&
+			Object.keys(options).every((option) => option === "method" || option === "timeout")
+			? JSON.stringify([url, token, timeout])
+			: null
+		const existing = key == null ? undefined : gets.get(key) as Promise<T> | undefined
+		if (existing) return await existing
 
 		const execute = async (): Promise<T> => {
+			// ofetch 僅在未傳 signal 時自行設定逾時。
+			const deadline = options.signal ? createDeadline(options.signal, timeout) : undefined
 			try {
 				const response = await fetcher<T>(
 					url,
 					{
 						...fetcherOptions,
+						signal: deadline?.signal,
 						body: finalBody as BodyInit | null | undefined,
 						headers,
 						credentials: "include",
@@ -314,36 +337,27 @@ export const useApiBase = () => {
 				)
 				return unwrapSuccessResponse<T>(response, path)
 			} catch (error: unknown) {
-				return await throwApiRequestError(error, path, { context: options.errorContext })
+				return await throwApiRequestError(error, path, { token, context: options.errorContext })
+			} finally {
+				deadline?.clear()
 			}
 		}
 
 		const promise = execute()
-		if (method === "GET") {
-			inFlightGetRequests.set(url, promise as Promise<unknown>)
-		}
+		if (key != null) gets.set(key, promise)
 		try {
 			return await promise
 		} finally {
-			if (method === "GET") {
-				inFlightGetRequests.delete(url)
-			}
+			if (key != null) gets.delete(key)
 		}
 	}
 
 	const requestBlob = async (path: string, options: RequestOptions = {}): Promise<Blob> => {
+		const token = authToken.value
 		const { url, method, headers, fetcherOptions, finalBody } = buildRequestInit(path, options)
 		const { body: _body, ...fetcherOptionsWithoutBody } = fetcherOptions
 		// 僅在呼叫端明確傳 timeout 時中止；避免套用 request() 的預設 5s 打斷大檔下載
-		const explicitTimeoutMs = Number(options.timeout)
-		const abortController = new AbortController()
-		const timeoutId =
-			Number.isFinite(explicitTimeoutMs) && explicitTimeoutMs > 0
-				? setTimeout(
-						() => abortController.abort(new Error("timeout")),
-						explicitTimeoutMs,
-					)
-				: null
+		const deadline = createDeadline(options.signal, Number(options.timeout))
 
 		try {
 			const response = await fetch(url, {
@@ -352,26 +366,25 @@ export const useApiBase = () => {
 				headers,
 				body: finalBody as BodyInit | null | undefined,
 				credentials: "include",
-				signal: abortController.signal,
+				signal: deadline.signal,
 			})
 
 			if (!response.ok) {
-				let errorData: unknown
+				const text = await response.text()
+				let errorData: unknown = { message: text }
 				const contentType = response.headers.get("content-type") || ""
 				if (contentType.includes("application/json")) {
 					try {
-						errorData = await response.json()
+						errorData = JSON.parse(text)
 					} catch {
-						errorData = { message: await response.text() }
+						// 保留非 JSON 的錯誤文字。
 					}
-				} else {
-					errorData = { message: await response.text() }
 				}
 				const fetchError = Object.assign(new Error(`HTTP ${response.status}`), {
 					statusCode: response.status,
 					data: errorData,
 				})
-				await throwApiRequestError(fetchError, path, { fallbackStatus: response.status })
+				await throwApiRequestError(fetchError, path, { token, fallbackStatus: response.status })
 			}
 
 			if (!options.onProgress || !response.body) {
@@ -380,30 +393,29 @@ export const useApiBase = () => {
 			const totalHeader = Number(response.headers.get("content-length") || "")
 			const total = Number.isFinite(totalHeader) && totalHeader > 0 ? totalHeader : null
 			const reader = response.body.getReader()
-			const chunks: Uint8Array[] = []
+			const chunks: BlobPart[] = []
 			let loaded = 0
-			options.onProgress(0, total)
-			while (true) {
-				const { done, value } = await reader.read()
-				if (done) break
-				if (value) {
-					chunks.push(value)
+			try {
+				options.onProgress(0, total)
+				while (true) {
+					const { done, value } = await reader.read()
+					if (done) break
+					chunks.push(value as Uint8Array<ArrayBuffer>)
 					loaded += value.byteLength
 					options.onProgress(loaded, total)
 				}
+			} catch (error) {
+				await reader.cancel(error).catch(() => undefined)
+				throw error
+			} finally {
+				reader.releaseLock()
 			}
-			const merged = new Uint8Array(loaded)
-			let offset = 0
-			for (const chunk of chunks) {
-				merged.set(chunk, offset)
-				offset += chunk.byteLength
-			}
-			return new Blob([merged], { type: response.headers.get("content-type") || "video/mp4" })
+			return new Blob(chunks, { type: response.headers.get("content-type") || "video/mp4" })
 		} catch (error: unknown) {
 			if (error instanceof ApiRequestError) throw error
-			return await throwApiRequestError(error, path)
+			return await throwApiRequestError(error, path, { token })
 		} finally {
-			if (timeoutId != null) clearTimeout(timeoutId)
+			deadline.clear()
 		}
 	}
 

@@ -123,9 +123,6 @@ export function usePeopleCountingLocationValidation() {
 			if (entryIds.length === 0) {
 				errors.push("請選擇入口設備（門禁設備）")
 			}
-			if (exitIds.length === 0) {
-				errors.push("請選擇出口設備（門禁設備）")
-			}
 			for (const id of [...entryIds, ...exitIds]) {
 				const err = validateDoorId(id, "門禁設備")
 				if (err) errors.push(err)

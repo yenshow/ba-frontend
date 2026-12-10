@@ -170,8 +170,8 @@ export const buildRuntimePayloadForSave = (
  * （不含 BACKUP_ROOT_DIR 寫入測試）
  */
 export const validateRuntimeConfigForSave = (
-	schema: RuntimeConfigSchema,
 	form: Record<string, string>,
+	payload: Record<string, string>,
 ): string | null => {
 	for (const binding of RUNTIME_DAILY_TIME_FIELDS) {
 		const raw = trimField(form, binding.extraKey);
@@ -179,8 +179,6 @@ export const validateRuntimeConfigForSave = (
 			return `${binding.label}格式須為 HH:mm（例：00:00）`;
 		}
 	}
-
-	const payload = buildRuntimePayloadForSave(schema, form);
 
 	for (const k of ["BACKUP_ARCHIVE_AFTER_DAYS", "BACKUP_ONLINE_RETENTION_DAYS"]) {
 		const raw = trimField(payload, k);

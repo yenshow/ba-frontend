@@ -31,6 +31,7 @@ import {
 	createVehicleDirectionResolver,
 	normalizePlate,
 	parseVehicleAccessEventLocationIds,
+	mergeVehicleAccessEventLocations,
 	releasedLogs as releasedPassageLogs
 } from "~/utils/vehicleAccessPassageStats";
 import type { UnifiedZone } from "~/types/location";
@@ -693,7 +694,7 @@ export const useVehicleAccessState = () => {
 			],
 			debounceMs,
 			"VehicleAccess WebSocket",
-			{ enabled: canSubscribe }
+			{ enabled: canSubscribe, mergePayload: mergeVehicleAccessEventLocations }
 		);
 
 	return {

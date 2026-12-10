@@ -14,6 +14,7 @@ export const PEOPLE_COUNTING_LOG_COLUMN_KEYS = [
 	"name",
 	"verify_method",
 	"mask",
+	"alcohol_value",
 	"similarity",
 	"event",
 	"time",
@@ -29,6 +30,7 @@ export const PEOPLE_COUNTING_RECORD_COLUMN_KEYS = [
 	"device_name",
 	"verify_method",
 	"mask",
+	"alcohol_value",
 	"similarity",
 	"event",
 	"time",
@@ -47,6 +49,7 @@ const LOG_COLUMN_TO_RECORD_KEY: Record<
 	name: "name",
 	verify_method: "verify_method",
 	mask: "mask",
+	alcohol_value: "alcohol_value",
 	similarity: "similarity",
 	event: "event",
 	time: "time",
@@ -59,6 +62,7 @@ export const PEOPLE_COUNTING_LOG_COLUMN_LABELS: Record<PeopleCountingLogColumnKe
 	name: "姓名",
 	verify_method: "方式",
 	mask: "口罩",
+	alcohol_value: "酒精數值",
 	similarity: "準確度",
 	event: "事件",
 	time: "時間",
@@ -66,8 +70,14 @@ export const PEOPLE_COUNTING_LOG_COLUMN_LABELS: Record<PeopleCountingLogColumnKe
 
 const REQUIRED_LOG_COLUMN_KEYS: PeopleCountingLogColumnKey[] = ["event", "time"]
 
-/** 非人臉預設不顯示準確度（門禁含口罩） */
-export const DEFAULT_LOG_COLUMNS_WITHOUT_SIMILARITY = PEOPLE_COUNTING_LOG_COLUMN_KEYS.filter(
+/** 預設不顯示酒精數值（需地點勾選） */
+export const DEFAULT_LOG_DISPLAY_COLUMNS: PeopleCountingLogColumnKey[] =
+	PEOPLE_COUNTING_LOG_COLUMN_KEYS.filter(
+		(k): k is PeopleCountingLogColumnKey => k !== "alcohol_value"
+	)
+
+/** 非人臉預設不顯示準確度（門禁含口罩、不含酒精數值） */
+export const DEFAULT_LOG_COLUMNS_WITHOUT_SIMILARITY = DEFAULT_LOG_DISPLAY_COLUMNS.filter(
 	(k): k is PeopleCountingLogColumnKey => k !== "similarity"
 )
 
@@ -75,10 +85,6 @@ export const DEFAULT_LOG_COLUMNS_WITHOUT_SIMILARITY = PEOPLE_COUNTING_LOG_COLUMN
 export const TOGGLEABLE_LOG_COLUMN_KEYS = PEOPLE_COUNTING_LOG_COLUMN_KEYS.filter(
 	(k) => !REQUIRED_LOG_COLUMN_KEYS.includes(k)
 )
-
-export const DEFAULT_LOG_DISPLAY_COLUMNS: PeopleCountingLogColumnKey[] = [
-	...PEOPLE_COUNTING_LOG_COLUMN_KEYS,
-]
 
 export const mapLogColumnsToRecordColumns = (
 	columns: PeopleCountingLogColumnKey[]
@@ -93,15 +99,15 @@ export const DEFAULT_RECORD_COLUMNS_WITHOUT_SIMILARITY = mapLogColumnsToRecordCo
 	...DEFAULT_LOG_COLUMNS_WITHOUT_SIMILARITY,
 ])
 
-/** 人臉預設：含準確度、無口罩（口罩僅門禁） */
+/** 人臉預設：含準確度、無口罩／酒精（僅門禁） */
 export const DEFAULT_RECORD_COLUMNS_FACE = DEFAULT_RECORD_COLUMNS.filter(
-	(k): k is PeopleCountingRecordColumnKey => k !== "mask"
+	(k): k is PeopleCountingRecordColumnKey => k !== "mask" && k !== "alcohol_value"
 )
 
-/** YSCP／攝影機分區預設：無口罩、無準確度 */
+/** YSCP／攝影機分區預設：無口罩、無準確度、無酒精 */
 export const DEFAULT_RECORD_COLUMNS_WITHOUT_MASK_AND_SIMILARITY =
 	DEFAULT_RECORD_COLUMNS_WITHOUT_SIMILARITY.filter(
-		(k): k is PeopleCountingRecordColumnKey => k !== "mask"
+		(k): k is PeopleCountingRecordColumnKey => k !== "mask" && k !== "alcohol_value"
 	)
 
 export const buildRecordColumnLabels = (
@@ -113,6 +119,7 @@ export const buildRecordColumnLabels = (
 	device_name: PEOPLE_COUNTING_LOG_COLUMN_LABELS.device_name,
 	verify_method: PEOPLE_COUNTING_LOG_COLUMN_LABELS.verify_method,
 	mask: PEOPLE_COUNTING_LOG_COLUMN_LABELS.mask,
+	alcohol_value: PEOPLE_COUNTING_LOG_COLUMN_LABELS.alcohol_value,
 	similarity: PEOPLE_COUNTING_LOG_COLUMN_LABELS.similarity,
 	event: PEOPLE_COUNTING_LOG_COLUMN_LABELS.event,
 	time: PEOPLE_COUNTING_LOG_COLUMN_LABELS.time,
@@ -127,11 +134,13 @@ export const resolvePeopleCountingRecordColumns = (options: {
 		options.dataSource === "isapi_camera" &&
 		isFaceRecognitionCameraMode(options.cameraMode)
 	const isCameraRegion = options.dataSource === "isapi_camera" && !isFace
+	const isAccessLike =
+		options.dataSource === "access_control" || options.dataSource === "soyal"
 	const hasCustomDisplay =
 		Array.isArray(options.displayColumns) && options.displayColumns.length > 0
 
-	// 與既有相同：僅攝影機模式套用地點勾選欄位
-	if ((isFace || isCameraRegion) && hasCustomDisplay) {
+	// 攝影機／門禁／SOYAL：有地點勾選時套用
+	if ((isFace || isCameraRegion || isAccessLike) && hasCustomDisplay) {
 		const mapped = mapLogColumnsToRecordColumns(
 			normalizeLogDisplayColumns(options.displayColumns)
 		)
@@ -143,7 +152,7 @@ export const resolvePeopleCountingRecordColumns = (options: {
 	}
 
 	if (isFace) return DEFAULT_RECORD_COLUMNS_FACE
-	if (options.dataSource === "access_control" || options.dataSource === "soyal") {
+	if (isAccessLike) {
 		return DEFAULT_RECORD_COLUMNS_WITHOUT_SIMILARITY
 	}
 	return DEFAULT_RECORD_COLUMNS_WITHOUT_MASK_AND_SIMILARITY
@@ -186,6 +195,7 @@ export const formatLogEventLabel = (log: PeopleCountingLog): string => {
 
 export const getLogEventBadgeClass = (log: PeopleCountingLog): string => {
 	const label = formatLogEventLabel(log)
+	if (label === "酒精檢測正常") return "bg-green-500/30 text-green-200"
 	if (label === "飲酒" || label === "醉酒") return "bg-amber-500/40 text-amber-100"
 	if (label === "陌生") return "bg-amber-400/55 text-white font-semibold ring-1 ring-amber-200/60"
 	if (log.eventType === "entry") return "bg-green-500/30 text-green-200"
@@ -202,6 +212,16 @@ export const formatLogVerifyMethod = (log: PeopleCountingLog): string => {
 export const formatLogMask = (log: PeopleCountingLog): string => {
 	const v = log.mask?.trim()
 	return v === "有" || v === "無" ? v : ""
+}
+
+/** 酒精數值：有值顯示「數值 單位」；缺值空白 */
+export const formatLogAlcoholValue = (log: PeopleCountingLog): string => {
+	const raw: unknown = log.alcoholValue
+	if (raw == null || raw === "") return ""
+	const n = Number(raw)
+	if (!Number.isFinite(n)) return ""
+	const unit = log.alcoholUnit != null ? String(log.alcoholUnit).trim() : ""
+	return unit ? `${n} ${unit}` : String(n)
 }
 
 export const formatLogSimilarity = (log: PeopleCountingLog): string => {
@@ -248,6 +268,9 @@ export const buildLogDetailRow = (
 				break
 			case "mask":
 				row[PEOPLE_COUNTING_LOG_COLUMN_LABELS.mask] = formatLogMask(log)
+				break
+			case "alcohol_value":
+				row[PEOPLE_COUNTING_LOG_COLUMN_LABELS.alcohol_value] = formatLogAlcoholValue(log)
 				break
 			case "similarity":
 				row[PEOPLE_COUNTING_LOG_COLUMN_LABELS.similarity] = formatLogSimilarity(log)
