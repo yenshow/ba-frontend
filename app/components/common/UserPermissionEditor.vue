@@ -225,9 +225,7 @@ const handleParentToggle = (
 ) => {
 	selectedParentId.value = parentId
 	const next = { ...props.modelValue, [parentId]: checked }
-	if (!checked) {
-		for (const child of children) next[child.id] = false
-	}
+	for (const child of children) next[child.id] = checked
 	emit("update:modelValue", next)
 }
 

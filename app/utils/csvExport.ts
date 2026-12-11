@@ -1,80 +1,99 @@
 /**
- * 共用 CSV 匯出工具（與後端備份格式一致：BOM + 標題列 + 資料列）
+ * 共用表格匯出工具（CSV／Tab TXT；CSV 可對齊後端備份格式）
  */
 
 const escapeCsv = (value: unknown): string => {
-	if (value === null || value === undefined) return "";
-	const str = String(value);
+	if (value === null || value === undefined) return ""
+	const str = String(value)
 	if (str.includes(",") || str.includes('"') || str.includes("\n")) {
-		return `"${str.replace(/"/g, '""')}"`;
+		return `"${str.replace(/"/g, '""')}"`
 	}
-	return str;
-};
+	return str
+}
 
 /** 與後端備份一致：每格加引號、逗號改分號 */
 export const escapeCsvBackup = (value: unknown): string => {
-	if (value === null || value === undefined) return '""';
-	const str = String(value).replace(/"/g, '""').replace(/,/g, ";");
-	return `"${str}"`;
-};
+	if (value === null || value === undefined) return '""'
+	const str = String(value).replace(/"/g, '""').replace(/,/g, ";")
+	return `"${str}"`
+}
+
+export const escapeDelimitedCell = (
+	value: unknown,
+	delimiter: string,
+	backupStyle = false,
+): string => {
+	if (backupStyle) return escapeCsvBackup(value)
+	if (delimiter === ",") return escapeCsv(value)
+	const cell = String(value ?? "")
+	const delimiterChars = [...delimiter]
+	return /["\r\n]/.test(cell) || delimiterChars.some((char) => cell.includes(char))
+		? `"${cell.replace(/"/g, '""')}"`
+		: cell
+}
 
 export type ExportCsvOptions = {
 	/** 與後端備份檔格式一致（每格加引號、逗號改分號） */
-	backupStyle?: boolean;
-};
+	backupStyle?: boolean
+}
+
+export type ExportTabularOptions = ExportCsvOptions & {
+	delimiter?: string
+	/** 預設：逗號分隔為 true；其餘 false */
+	bom?: boolean
+	mimeType?: string
+}
 
 /** 觸發瀏覽器下載既有 Blob（CSV／xlsx 等） */
 export const downloadBlobFile = (blob: Blob, filename: string): void => {
-	const url = URL.createObjectURL(blob);
-	const link = document.createElement("a");
-	link.href = url;
-	link.download = filename;
-	document.body.appendChild(link);
-	link.click();
-	document.body.removeChild(link);
-	URL.revokeObjectURL(url);
-};
+	const url = URL.createObjectURL(blob)
+	const link = document.createElement("a")
+	link.href = url
+	link.download = filename
+	document.body.appendChild(link)
+	link.click()
+	document.body.removeChild(link)
+	URL.revokeObjectURL(url)
+}
 
 /**
- * 將表格資料匯出為 CSV 並觸發下載
- * @param headers 欄位名稱（順序即為 CSV 欄位順序）
- * @param rows 每筆為 key 對應 header 的物件
- * @param filename 下載檔名（不含路徑）
- * @param options.backupStyle 為 true 時與後端備份 CSV 格式一致
+ * 組出單一區塊的分隔文字（標題列 + 資料列）
  */
-export const exportCsv = (
+export const buildDelimitedSection = (
+	headers: string[],
+	rows: Record<string, string>[],
+	options: ExportTabularOptions = {},
+): string => {
+	const delimiter = options.delimiter ?? ","
+	const backupStyle = options.backupStyle === true && delimiter === ","
+	const escapeCell = (value: unknown) =>
+		escapeDelimitedCell(value, delimiter, backupStyle)
+	const headerLine = backupStyle
+		? headers.join(delimiter)
+		: headers.map((h) => escapeCell(h)).join(delimiter)
+	if (rows.length === 0) return headerLine
+	return [
+		headerLine,
+		...rows.map((row) => headers.map((h) => escapeCell(row[h])).join(delimiter)),
+	].join("\n")
+}
+
+/**
+ * 將表格資料匯出為分隔文字並觸發下載
+ */
+export const exportTabular = (
 	headers: string[],
 	rows: Record<string, string>[],
 	filename: string,
-	options: ExportCsvOptions = {}
+	options: ExportTabularOptions = {},
 ): void => {
-	if (rows.length === 0) return;
-	const { backupStyle = false } = options;
-	const escapeCell = backupStyle ? escapeCsvBackup : escapeCsv;
-	const headerLine = backupStyle ? headers.join(",") : headers.map((h) => escapeCsv(h)).join(",");
-	const csvContent = [
-		headerLine,
-		...rows.map((row) => headers.map((h) => escapeCell(row[h])).join(",")),
-	].join("\n");
-	const BOM = "\uFEFF";
-	const blob = new Blob([BOM + csvContent], { type: "text/csv;charset=utf-8;" });
-	downloadBlobFile(blob, filename);
-};
-
-/**
- * 組出單一區塊的 CSV 字串（標題列 + 資料列），供多區塊匯出使用
- */
-export const buildCsvSection = (
-	headers: string[],
-	rows: Record<string, string>[],
-	options: ExportCsvOptions = {}
-): string => {
-	const { backupStyle = false } = options;
-	const escapeCell = backupStyle ? escapeCsvBackup : escapeCsv;
-	const headerLine = backupStyle ? headers.join(",") : headers.map((h) => escapeCsv(h)).join(",");
-	if (rows.length === 0) return headerLine;
-	return [
-		headerLine,
-		...rows.map((row) => headers.map((h) => escapeCell(row[h])).join(",")),
-	].join("\n");
-};
+	if (rows.length === 0) return
+	const delimiter = options.delimiter ?? ","
+	const useBom = options.bom ?? delimiter === ","
+	const mimeType =
+		options.mimeType ??
+		(delimiter === "\t" ? "text/plain;charset=utf-8" : "text/csv;charset=utf-8")
+	const content = buildDelimitedSection(headers, rows, { ...options, delimiter })
+	const blob = new Blob([useBom ? `\uFEFF${content}` : content], { type: mimeType })
+	downloadBlobFile(blob, filename)
+}

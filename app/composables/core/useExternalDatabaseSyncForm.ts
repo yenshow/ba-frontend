@@ -167,6 +167,12 @@ export const useExternalDatabaseSyncForm = () => {
 		}
 	}
 
+	/** 供表單 v-model：保證 mappings[key] 存在，避免開啟對話框載入中讀到 undefined */
+	const mappingOf = (field: ExportFieldCatalogItem): SyncMapping => {
+		ensureFieldMapping(field)
+		return dialog.form.mappings[field.key]!
+	}
+
 	const initAllFieldMappings = (enabledKeys?: Set<string>) => {
 		for (const f of fields.value) {
 			ensureFieldMapping(f)
@@ -284,6 +290,11 @@ export const useExternalDatabaseSyncForm = () => {
 		}
 	}
 
+	const resetDialogCatalog = () => {
+		fields.value = []
+		fieldOrderKeys.value = []
+	}
+
 	const handleCreate = async () => {
 		if (!canAdmin.value) {
 			toast.warning(TOAST.ADMIN_ONLY_EXTERNAL_DB)
@@ -296,6 +307,7 @@ export const useExternalDatabaseSyncForm = () => {
 		dialog.mode = "create"
 		dialog.form = createEmptyForm()
 		dialog.form.eventType = createEventTypeOptions.value[0]?.value ?? "access_control"
+		resetDialogCatalog()
 		dialog.open = true
 		await loadFieldsForEventType(dialog.form.eventType)
 		dialog.form.grain = normalizeGrainBySchema(currentFilterSchema.value, undefined)
@@ -308,6 +320,7 @@ export const useExternalDatabaseSyncForm = () => {
 		}
 		dialog.mode = "edit"
 		dialog.form = createEmptyForm()
+		resetDialogCatalog()
 		dialog.open = true
 		await loadFieldsForEventType(cfg.eventType)
 		applyConfigToDialog(cfg)
@@ -489,6 +502,7 @@ export const useExternalDatabaseSyncForm = () => {
 		getDbTypeLabel,
 		exportMode,
 		handleToggleField,
+		mappingOf,
 		draggingFieldKey,
 		dragOverFieldKey,
 		handleFieldDragStart,

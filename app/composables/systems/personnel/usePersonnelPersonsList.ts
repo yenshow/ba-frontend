@@ -7,6 +7,7 @@ import { useImageCenter } from "~/composables/core/useImageCenter"
 import { getAccessControlConfigSummary } from "~/utils/personnelUtils"
 import { personHasLicensePlates } from "~/utils/licensePlateFormUtils"
 import { personHasLadderCard } from "~/utils/ladderCardUtils"
+import { downloadBlobFile } from "~/utils/csvExport"
 
 /** 人員列表、篩選、分頁與批次匯入 */
 export const usePersonnelPersonsList = (params: {
@@ -78,24 +79,12 @@ export const usePersonnelPersonsList = (params: {
 
 	const isExporting = ref(false)
 
-	const downloadPersonnelExport = (blob: Blob) => {
-		const url = URL.createObjectURL(blob)
-		const link = document.createElement("a")
-		link.href = url
-		link.download = "personnel_export.xlsx"
-		link.setAttribute("aria-label", "下載人員資料")
-		document.body.appendChild(link)
-		link.click()
-		link.remove()
-		URL.revokeObjectURL(url)
-	}
-
 	const exportPersons = async () => {
 		if (isExporting.value) return
 		isExporting.value = true
 		try {
 			const blob = await personnelApi.exportPersons(personsList.getListQuery())
-			downloadPersonnelExport(blob)
+			downloadBlobFile(blob, "personnel_export.xlsx")
 			toast.success(TOAST.PERSONNEL_EXPORTED)
 		} catch (err) {
 			handleApiError(err, "匯出人員失敗", PERSONNEL_API_ERROR_OPTS)

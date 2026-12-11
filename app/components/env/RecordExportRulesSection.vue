@@ -129,7 +129,10 @@
 								/>
 							</label>
 
-							<label class="flex flex-col gap-2 text-base text-white/80">
+							<label
+								v-if="showExportTime"
+								class="flex flex-col gap-2 text-base text-white/80"
+							>
 								<span>匯出時間<span class="required-mark">*</span></span>
 								<div
 									class="flex min-w-0 items-center gap-2"
@@ -149,6 +152,39 @@
 										text-size="text-sm 2xl:text-base"
 									/>
 								</div>
+							</label>
+
+							<label
+								v-else-if="showInterval"
+								class="flex flex-col gap-2 text-base text-white/80"
+							>
+								<span>轉存間隔<span class="required-mark">*</span></span>
+								<div
+									class="flex min-w-0 items-center gap-2"
+									:class="{ 'pointer-events-none opacity-50': dialogBusy }"
+								>
+									<input
+										v-model="dialog.form.exportIntervalValue"
+										type="number"
+										class="form-input-small min-w-0 flex-1"
+										:min="exportIntervalInputAttrs.min"
+										:max="exportIntervalInputAttrs.max"
+										step="1"
+										inputmode="numeric"
+										:disabled="dialogBusy"
+										aria-label="轉存間隔數值"
+										required
+									/>
+									<div class="w-28 shrink-0">
+										<FilterDropdown
+											:disabled="dialogBusy"
+											v-model="dialog.form.exportIntervalUnit"
+											:options="exportIntervalUnitOptions"
+											text-size="text-sm 2xl:text-base"
+										/>
+									</div>
+								</div>
+								<p class="text-xs text-white/50 2xl:text-sm">最短 1 分鐘，最長 24 小時</p>
 							</label>
 
 							<p class="col-span-2 text-sm text-white/60 2xl:text-base">
@@ -195,7 +231,7 @@
 							<div class="col-span-2 flex flex-col gap-3 text-sm text-white/80 2xl:text-base">
 								<div
 									class="grid grid-cols-1 gap-3 sm:grid-cols-2"
-									:class="{ 'lg:grid-cols-3': dialog.form.outputFormat === 'txt' }"
+									:class="dialog.form.outputFormat === 'txt' ? 'lg:grid-cols-4' : 'lg:grid-cols-3'"
 								>
 									<label class="flex flex-col gap-2">
 										<span>檔案格式</span>
@@ -209,12 +245,13 @@
 									</label>
 
 									<label class="flex flex-col gap-2">
-										<span>儲存方式</span>
+										<span>表頭</span>
 										<FilterDropdown
 											:disabled="dialogBusy"
-											v-model="dialog.form.storageType"
-											:options="STORAGE_TYPE_OPTIONS"
+											:model-value="dialog.form.includeHeader ? 'include' : 'omit'"
+											:options="HEADER_OPTIONS"
 											text-size="text-sm 2xl:text-base"
+											@update:model-value="dialog.form.includeHeader = $event === 'include'"
 										/>
 									</label>
 
@@ -231,6 +268,16 @@
 											:disabled="dialogBusy"
 											placeholder="例如 \t 或 :"
 											aria-label="欄位分隔符"
+										/>
+									</label>
+
+									<label class="flex flex-col gap-2">
+										<span>儲存方式</span>
+										<FilterDropdown
+											:disabled="dialogBusy"
+											v-model="dialog.form.storageType"
+											:options="STORAGE_TYPE_OPTIONS"
+											text-size="text-sm 2xl:text-base"
 										/>
 									</label>
 								</div>
@@ -451,7 +498,7 @@
 										:key="field.key"
 										class="export-mapping-grid border-b border-white/10 px-3 py-2.5 last:border-b-0"
 										:class="{
-											'opacity-55': !dialog.form.fieldConfigs[field.key]?.enabled,
+											'opacity-55': !fieldConfigOf(field).enabled,
 											'export-mapping-row--dragging': draggingFieldKey === field.key,
 											'export-mapping-row--drag-over': dragOverFieldKey === field.key,
 										}"
@@ -473,7 +520,7 @@
 										<input
 											type="checkbox"
 											class="h-4 w-4 accent-teal-400"
-											:checked="dialog.form.fieldConfigs[field.key]?.enabled"
+											:checked="fieldConfigOf(field).enabled"
 											:disabled="dialogBusy || field.required"
 											:aria-label="`輸出 ${field.label}`"
 											@change="
@@ -490,10 +537,10 @@
 											</span>
 										</span>
 										<input
-											v-model="dialog.form.fieldConfigs[field.key].headerLabel"
+											v-model="fieldConfigOf(field).headerLabel"
 											type="text"
 											class="form-input-small w-full"
-											:disabled="dialogBusy || !dialog.form.fieldConfigs[field.key]?.enabled"
+											:disabled="dialogBusy || !fieldConfigOf(field).enabled"
 											:placeholder="field.label"
 											:aria-label="`${field.label} 輸出表頭`"
 										/>
@@ -502,12 +549,12 @@
 											class="export-mapping-format"
 											:class="{
 												'pointer-events-none opacity-50':
-													dialogBusy || !dialog.form.fieldConfigs[field.key]?.enabled,
+													dialogBusy || !fieldConfigOf(field).enabled,
 											}"
 										>
 											<FilterDropdown
 												:disabled="dialogBusy"
-												v-model="dialog.form.fieldConfigs[field.key].format"
+												v-model="fieldConfigOf(field).format"
 												:options="getFormatOptionsForField(field)"
 												text-size="text-sm 2xl:text-base"
 											/>
@@ -566,6 +613,11 @@ import {
 	WEEKDAY_OPTIONS,
 } from "~/utils/externalIntegration"
 
+const HEADER_OPTIONS = [
+	{ value: "include", label: "包含表頭" },
+	{ value: "omit", label: "不含表頭" },
+]
+
 type RuleListItem = {
 	id: number
 	name: string
@@ -600,12 +652,17 @@ const {
 	groupFilterRequired,
 	exportMode,
 	scheduleFreqOptions,
+	exportIntervalUnitOptions,
 	showWeekday,
 	showMonthDay,
+	showInterval,
+	showExportTime,
+	exportIntervalInputAttrs,
 	ruleSchedulePreview,
 	dialogSchedulePreview,
 	handleScheduleFreqChanged,
 	eventTypeLabel,
+	fieldConfigOf,
 	handleToggleField,
 	draggingFieldKey,
 	dragOverFieldKey,

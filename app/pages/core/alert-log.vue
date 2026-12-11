@@ -147,7 +147,6 @@ import {
 	getSeverityLabel,
 } from "~/utils/alertUtils"
 import { getTimeRangeUTC, formatDateTime } from "~/utils/dateUtils"
-import { exportCsv } from "~/utils/csvExport"
 import FilterDropdown from "~/components/common/FilterDropdown.vue"
 import TimeRangePicker from "~/components/common/TimeRangePicker.vue"
 import AlertListSection from "~/components/alerts/AlertListSection.vue"
@@ -163,6 +162,7 @@ import {
 	buildAlertNvrClipTargets,
 	type AlertNvrClipTarget,
 } from "~/utils/alertNvrClip"
+import { exportTabular } from "~/utils/csvExport"
 
 const alertLogLogger = logger.createLogger("alert-log")
 
@@ -529,12 +529,14 @@ const handleExport = async () => {
 		}))
 
 		const datePart = (s: string) => s.split("T")[0]
-		const filename =
+		const filenameBase =
 			filterStartDate.value && filterEndDate.value
-				? `警示紀錄_${datePart(filterStartDate.value)}_${datePart(filterEndDate.value)}.csv`
-				: `警示紀錄_${new Date().toISOString().split("T")[0]}.csv`
+				? `警示紀錄_${datePart(filterStartDate.value)}_${datePart(filterEndDate.value)}`
+				: `警示紀錄_${new Date().toISOString().split("T")[0]}`
 
-		exportCsv([...ALERT_CSV_HEADERS], rows, filename, { backupStyle: true })
+		exportTabular([...ALERT_CSV_HEADERS], rows, `${filenameBase}.csv`, {
+			backupStyle: true,
+		})
 		toast.success(TOAST.ALERT_LOG_EXPORTED(result.alerts.length), 3000)
 	} catch (error) {
 		handleApiError(error, "匯出警示失敗")

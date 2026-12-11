@@ -119,10 +119,10 @@
 <script setup lang="ts">
 import type { SensorReading, SensorParameterType } from "~/types/environment"
 import { formatDateTime, TIME_RANGE_PRESETS_FULL_REPORT } from "~/utils/dateUtils"
-import { buildCsvSection } from "~/utils/csvExport"
 import { formatSensorValue } from "~/utils/sensorUtils"
 import TimeRangePicker from "~/components/common/TimeRangePicker.vue"
 import FilterDropdown from "~/components/common/FilterDropdown.vue"
+import { buildDelimitedSection, downloadBlobFile } from "~/utils/csvExport"
 
 export type EnvironmentSimulationLocationOption = {
 	locationId: string
@@ -368,29 +368,38 @@ const CSV_HEADERS_DETAIL = ["區域-地點", "記錄時間", ...allCols]
 
 const handleExportCsv = () => {
 	const dateStr = props.timeRange.startDate.slice(0, 10)
-	const opts = { backupStyle: true }
 	const stripMeta = (row: Record<string, unknown>) => {
 		const { key: _k, _cellClasses: _c, ...rest } = row
 		return rest as Record<string, string>
 	}
 	const summaryRows = summaryTableRows.value.map(stripMeta)
 	const detailRows = detailTableRows.value.map(stripMeta)
-	const parts: string[] = []
-	parts.push(summaryTitle.value)
-	parts.push(buildCsvSection(CSV_HEADERS_SUMMARY, summaryRows, opts))
-	parts.push("")
-	parts.push(detailTitle.value)
-	parts.push(buildCsvSection(CSV_HEADERS_DETAIL, detailRows, opts))
-	const csvContent = "\uFEFF" + parts.join("\n")
-	const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8" })
-	const url = URL.createObjectURL(blob)
-	const link = document.createElement("a")
-	link.href = url
-	link.download = `environment_readings_${dateStr}.csv`
-	link.setAttribute("aria-label", "下載 CSV")
-	document.body.appendChild(link)
-	link.click()
-	document.body.removeChild(link)
-	URL.revokeObjectURL(url)
+	const chunks: string[] = []
+	const sections = [
+		{
+			title: summaryTitle.value,
+			headers: [...CSV_HEADERS_SUMMARY],
+			rows: summaryRows,
+		},
+		{
+			title: detailTitle.value,
+			headers: [...CSV_HEADERS_DETAIL],
+			rows: detailRows,
+		},
+	]
+	for (const section of sections) {
+		if (section.title) chunks.push(section.title)
+		chunks.push(
+			buildDelimitedSection(section.headers, section.rows, {
+				backupStyle: true,
+			}),
+		)
+		chunks.push("")
+	}
+	while (chunks.length > 0 && chunks[chunks.length - 1] === "") chunks.pop()
+	const blob = new Blob([`\uFEFF${chunks.join("\n")}`], {
+		type: "text/csv;charset=utf-8",
+	})
+	downloadBlobFile(blob, `environment_readings_${dateStr}.csv`)
 }
 </script>

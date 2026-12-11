@@ -32,10 +32,10 @@
 					ref="dropdownMenuRef"
 					:id="menuId"
 					@keydown.esc="closeFromKeyboard"
-					class="fixed z-[9999] rounded-lg border border-white/20 bg-slate-800 shadow-lg"
+					class="fixed z-[9999] flex flex-col overflow-hidden rounded-lg border border-white/20 bg-slate-800 shadow-lg"
 					:style="dropdownStyle"
 				>
-					<div class="show-scrollbar max-h-60 overflow-y-auto p-2">
+					<div class="show-scrollbar min-h-0 flex-1 overflow-y-auto p-2">
 						<div class="space-y-1">
 							<button
 								v-for="option in options"
@@ -106,11 +106,19 @@ const dropdownStyle = computed(() => {
 	}
 
 	const rect = dropdownRef.value.getBoundingClientRect()
+	const gap = 8
+	const maxMenu = 240
+	const spaceBelow = window.innerHeight - rect.bottom - gap
+	const spaceAbove = rect.top - gap
+	const openUp = spaceBelow < maxMenu && spaceAbove > spaceBelow
+	const available = Math.max(120, Math.min(maxMenu, openUp ? spaceAbove : spaceBelow))
 
 	return {
-		top: `${rect.bottom + 8}px`,
+		top: openUp ? "auto" : `${rect.bottom + gap}px`,
+		bottom: openUp ? `${window.innerHeight - rect.top + gap}px` : "auto",
 		left: `${rect.left}px`,
 		width: `${rect.width}px`,
+		maxHeight: `${available}px`,
 	}
 })
 

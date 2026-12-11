@@ -47,7 +47,13 @@ const buildSystemSettingsItems = (
 				kind: "route",
 				route: "/core/env",
 				section: "platform",
-			}
+			},
+			{
+				id: "reopen-setup-tour",
+				label: "平台導覽",
+				kind: "action",
+				section: "platform",
+			},
 		)
 	}
 	if (includeTheme) {

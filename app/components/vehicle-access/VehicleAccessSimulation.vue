@@ -197,8 +197,8 @@ import { canResolveMedia, useResolvedMediaList } from "~/composables/core/useIma
 import { useMediaLightbox } from "~/composables/core/useMediaLightbox";
 import MediaLightbox from "~/components/common/MediaLightbox.vue";
 import { formatDate, TIME_RANGE_PRESETS_FULL_REPORT } from "~/utils/dateUtils";
-import { downloadReportWorkbook } from "~/utils/xlsxExport";
 import { getOnSitePassageLogIds, passageTransitionTotals } from "~/utils/vehicleAccessPassageStats";
+import { downloadReportWorkbook } from "~/utils/xlsxExport";
 import {
 	normalizeVehicleLogDisplayColumns,
 	VEHICLE_ACCESS_LOG_COLUMN_LABELS,
@@ -589,7 +589,7 @@ const handleExportXlsx = () => {
 				return row;
 			})
 		},
-		`vehicle_access_logs_${dateStr}.xlsx`
+		`vehicle_access_logs_${dateStr}`,
 	);
 };
 </script>

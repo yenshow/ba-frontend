@@ -89,7 +89,7 @@ import {
 	ELEVATOR_DEFAULT_LOG_DISPLAY_COLUMNS,
 	getElevatorLogCellValue,
 } from "~/utils/elevatorLogColumns"
-import { exportCsv } from "~/utils/csvExport"
+import { exportTabular } from "~/utils/csvExport"
 
 interface LocationOption {
 	id: number
@@ -156,8 +156,11 @@ const handleExportCsv = () => {
 		}
 		return row
 	})
-	const filename = `電梯事件報表_${new Date().toISOString().slice(0, 10)}.csv`
-	exportCsv(headers, rows, filename)
+	exportTabular(
+		headers,
+		rows,
+		`電梯事件報表_${new Date().toISOString().slice(0, 10)}.csv`,
+	)
 }
 
 watch(

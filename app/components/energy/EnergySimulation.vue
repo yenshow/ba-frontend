@@ -7,8 +7,8 @@ import {
 	TAIPEI_TIME_ZONE,
 	TIME_RANGE_PRESETS_FULL_REPORT,
 } from "~/utils/dateUtils"
-import { exportCsv } from "~/utils/csvExport"
 import TimeRangePicker from "~/components/common/TimeRangePicker.vue"
+import { exportTabular } from "~/utils/csvExport"
 
 export type EnergyTrendReportMode = "energy" | "water"
 
@@ -187,7 +187,11 @@ const handleExportCsv = () => {
 		}
 	})
 	const tag = isEnergy.value ? "用電" : "用水"
-	exportCsv(headers, rows, `能源${tag}趨勢報表_${formatDateInput(new Date(), reportTimeZone)}.csv`)
+	exportTabular(
+		headers,
+		rows,
+		`能源${tag}趨勢報表_${formatDateInput(new Date(), reportTimeZone)}.csv`,
+	)
 }
 
 watch(

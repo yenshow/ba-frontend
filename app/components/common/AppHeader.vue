@@ -45,6 +45,7 @@
 					class="icon-button"
 					:aria-expanded="isMobileNavOpen"
 					aria-label="開啟導覽選單"
+					data-tour-id="shell.mobile-menu"
 					@click.stop="toggleMobileNav"
 				>
 					<svg
@@ -66,9 +67,12 @@
 			</div>
 
 			<!-- Right Icons：由左至右 1.警示紀錄 2.系統總覽 | 3.系統設定 4.首頁 -->
-			<div class="hidden items-center space-x-6 lg:flex 2xl:space-x-8">
+			<div class="contents lg:flex lg:items-center lg:space-x-6 2xl:space-x-8">
 				<!-- 1. 警示紀錄 -->
-				<button :class="['icon-button relative', { 'icon-button-active': isAlertLogActive }]">
+				<button
+					data-tour-id="shell.alerts"
+					:class="['icon-button max-lg:!hidden relative', { 'icon-button-active': isAlertLogActive }]"
+				>
 					<NuxtLink to="/core/alert-log">
 						<NuxtImg
 							:src="isDark ? '/layout/alert-logo-white.png' : '/layout/alert-log.png'"
@@ -85,10 +89,11 @@
 					</NuxtLink>
 				</button>
 				<!-- 2. 系統總覽 -->
-				<div class="relative flex items-center" ref="moreMenuRef">
+				<div class="contents lg:relative lg:flex lg:items-center" ref="moreMenuRef">
 					<button
+						data-tour-id="shell.overview"
 						@click.stop="toggleMoreMenu"
-						:class="['icon-button', { 'icon-button-active': isMoreMenuOpen }]"
+						:class="['icon-button max-lg:!hidden', { 'icon-button-active': isMoreMenuOpen }]"
 						aria-label="系統總覽"
 					>
 						<img
@@ -98,6 +103,7 @@
 						/>
 					</button>
 					<Transition
+						:css="!tourUiActive"
 						enter-active-class="transition ease-out duration-100"
 						enter-from-class="transform opacity-0 scale-95"
 						enter-to-class="transform opacity-100 scale-100"
@@ -107,8 +113,12 @@
 					>
 						<div
 							v-if="isMoreMenuOpen"
+							data-tour-id="tour.panel.overview"
 							@click.stop
-							class="absolute right-0 top-full z-50 mt-2 flex h-[540px] w-48 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white py-2 shadow-lg max-lg:fixed max-lg:inset-x-4 max-lg:top-20 max-lg:h-[min(70vh,540px)] max-lg:w-auto 2xl:h-[600px]"
+							:class="[
+								'absolute right-0 top-full z-50 mt-2 flex max-h-[min(540px,calc(100dvh-7rem))] w-48 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white py-2 max-lg:fixed max-lg:inset-x-4 max-lg:top-20 max-lg:max-h-[min(70vh,540px)] max-lg:w-auto 2xl:max-h-[min(600px,calc(100dvh-8rem))]',
+								tourUiActive ? 'shadow-none' : 'shadow-lg',
+							]"
 						>
 							<div class="show-scrollbar flex-1 overflow-y-auto">
 								<template
@@ -128,6 +138,15 @@
 												<NuxtLink
 													v-if="module.route && !isModuleLocked(module)"
 													:to="module.route"
+													:data-tour-action="accessGate.canAccessModule(module) ? '' : undefined"
+													@click.capture="activateTourLink($event, module.route)"
+													:data-tour-id="
+														module.route === '/core/device'
+															? 'home.devices'
+															: module.route === '/core/personnel'
+																? 'home.personnel'
+																: undefined
+													"
 													@click="closeMoreMenu"
 													class="flex items-center gap-3 px-4 py-2 transition-colors hover:bg-gray-100"
 												>
@@ -144,6 +163,13 @@
 												<button
 													v-else-if="module.route && isModuleLocked(module)"
 													type="button"
+													:data-tour-id="
+														module.route === '/core/device'
+															? 'home.devices'
+															: module.route === '/core/personnel'
+																? 'home.personnel'
+																: undefined
+													"
 													class="flex w-full cursor-not-allowed items-center gap-3 px-4 py-2 text-left opacity-60 transition-colors hover:bg-gray-50"
 													@click="handleModuleClick(module)"
 													:aria-label="`${module.name}（未授權）`"
@@ -173,13 +199,14 @@
 					</Transition>
 				</div>
 				<!-- 分隔線 -->
-				<div class="h-12 w-[2px] 2xl:h-14" :class="isDark ? 'bg-white/30' : 'bg-black/30'"></div>
+				<div class="hidden h-12 w-[2px] lg:block 2xl:h-14" :class="isDark ? 'bg-white/30' : 'bg-black/30'"></div>
 
 				<!-- 3. 系統設定 -->
-				<div class="relative flex items-center" ref="userMenuRef">
+				<div class="contents lg:relative lg:flex lg:items-center" ref="userMenuRef">
 					<button
+						data-tour-id="shell.settings"
 						@click.stop="toggleUserMenu"
-						:class="['icon-button', { 'icon-button-active': isUserMenuOpen }]"
+						:class="['icon-button max-lg:!hidden', { 'icon-button-active': isUserMenuOpen }]"
 						aria-label="系統設定"
 					>
 						<img
@@ -191,6 +218,7 @@
 
 					<!-- Dropdown Menu：使用者資訊區、用戶管理、登入登出 -->
 					<Transition
+						:css="!tourUiActive"
 						enter-active-class="transition ease-out duration-100"
 						enter-from-class="transform opacity-0 scale-95"
 						enter-to-class="transform opacity-100 scale-100"
@@ -200,8 +228,12 @@
 					>
 						<div
 							v-if="isUserMenuOpen"
+							data-tour-id="tour.panel.settings"
 							@click.stop
-							class="absolute right-0 top-full z-50 mt-2 w-52 rounded-lg border border-gray-200 bg-white py-2 shadow-lg max-lg:fixed max-lg:inset-x-4 max-lg:top-20 max-lg:w-auto"
+							:class="[
+								'absolute right-0 top-full z-50 mt-2 max-h-[calc(100dvh-7rem)] w-52 overflow-y-auto rounded-lg border border-gray-200 bg-white py-2 max-lg:fixed max-lg:inset-x-4 max-lg:top-20 max-lg:max-h-[calc(100dvh-6rem)] max-lg:w-auto',
+								tourUiActive ? 'shadow-none' : 'shadow-lg',
+							]"
 						>
 							<!-- 使用者資訊區 -->
 							<div class="flex justify-around border-b border-gray-100 py-2">
@@ -228,11 +260,20 @@
 										<NuxtLink
 											v-if="item.kind === 'route' && item.route"
 											:to="item.route"
+											data-tour-action
+											@click.capture="activateTourLink($event, item.route)"
+											:data-tour-id="
+												item.id === 'license'
+													? 'settings.license'
+													: item.id === 'users'
+														? 'settings.users'
+														: undefined
+											"
 											@click="closeUserMenu"
 											class="flex items-center gap-3 px-4 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 2xl:text-base"
 										>
 											<svg
-												v-if="SYSTEM_SETTINGS_ROUTE_ICON_D[item.id]"
+												v-if="SYSTEM_SETTINGS_ICON_D[item.id]"
 												class="h-8 w-8 flex-shrink-0 text-gray-400"
 												fill="none"
 												stroke="currentColor"
@@ -243,11 +284,35 @@
 													stroke-linecap="round"
 													stroke-linejoin="round"
 													stroke-width="2"
-													:d="SYSTEM_SETTINGS_ROUTE_ICON_D[item.id]"
+													:d="SYSTEM_SETTINGS_ICON_D[item.id]"
 												/>
 											</svg>
 											{{ item.label }}
 										</NuxtLink>
+										<button
+											v-else-if="item.kind === 'action' && item.id === 'reopen-setup-tour'"
+											type="button"
+											class="flex w-full items-center gap-3 px-4 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 2xl:text-base"
+											:disabled="isReopeningSetupTour"
+											:aria-label="item.label"
+											@click="handleReopenSetupTour"
+										>
+											<svg
+												class="h-8 w-8 flex-shrink-0 text-gray-400"
+												fill="none"
+												stroke="currentColor"
+												viewBox="0 0 24 24"
+												aria-hidden="true"
+											>
+												<path
+													stroke-linecap="round"
+													stroke-linejoin="round"
+													stroke-width="2"
+													:d="SYSTEM_SETTINGS_ICON_D[item.id]"
+												/>
+											</svg>
+											{{ isReopeningSetupTour ? "開啟中..." : item.label }}
+										</button>
 										<a
 											v-else-if="item.kind === 'theme'"
 											href="#"
@@ -255,7 +320,6 @@
 											class="flex items-center gap-3 px-4 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 2xl:text-base"
 										>
 											<svg
-												v-if="theme === 'light'"
 												class="h-8 w-8 flex-shrink-0 text-gray-400"
 												fill="none"
 												stroke="currentColor"
@@ -266,22 +330,7 @@
 													stroke-linecap="round"
 													stroke-linejoin="round"
 													stroke-width="2"
-													d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"
-												/>
-											</svg>
-											<svg
-												v-else
-												class="h-8 w-8 flex-shrink-0 text-gray-400"
-												fill="none"
-												stroke="currentColor"
-												viewBox="0 0 24 24"
-												aria-hidden="true"
-											>
-												<path
-													stroke-linecap="round"
-													stroke-linejoin="round"
-													stroke-width="2"
-													d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"
+													:d="theme === 'light' ? SYSTEM_SETTINGS_ICON_D.moon : SYSTEM_SETTINGS_ICON_D.sun"
 												/>
 											</svg>
 											{{ theme === "light" ? "黑暗模式" : "明亮模式" }}
@@ -319,7 +368,7 @@
 				</div>
 
 				<!-- 4. 首頁 -->
-				<button class="icon-button" aria-label="首頁">
+				<button class="icon-button max-lg:!hidden" aria-label="首頁">
 					<NuxtLink to="/">
 						<img
 							src="/layout/home.svg"
@@ -370,7 +419,7 @@
 						type="button"
 						class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-base transition-colors hover:bg-black/5"
 						:class="isDark ? 'text-white hover:bg-white/10' : 'text-gray-800'"
-						@click="handleMobileMoreMenu"
+						@click.stop="handleMobileMoreMenu"
 					>
 						<img
 							src="/layout/more-functions.svg"
@@ -385,7 +434,7 @@
 						type="button"
 						class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-base transition-colors hover:bg-black/5"
 						:class="isDark ? 'text-white hover:bg-white/10' : 'text-gray-800'"
-						@click="handleMobileUserMenu"
+						@click.stop="handleMobileUserMenu"
 					>
 						<img
 							src="/layout/setting.svg"
@@ -395,6 +444,30 @@
 							aria-hidden="true"
 						/>
 						<span>系統設定</span>
+					</button>
+					<button
+						v-if="tourMenuItem"
+						type="button"
+						class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-base transition-colors"
+						:class="isDark ? 'text-white hover:bg-white/10' : 'text-gray-800 hover:bg-black/5'"
+						:disabled="isReopeningSetupTour"
+						@click.stop="handleReopenSetupTour"
+					>
+						<svg
+							class="h-8 w-8 flex-shrink-0 text-gray-400"
+							fill="none"
+							stroke="currentColor"
+							viewBox="0 0 24 24"
+							aria-hidden="true"
+						>
+							<path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								stroke-width="2"
+								:d="SYSTEM_SETTINGS_ICON_D[tourMenuItem.id]"
+							/>
+						</svg>
+						{{ tourMenuItem.label }}
 					</button>
 					<NuxtLink
 						to="/"
@@ -428,9 +501,11 @@ import { MSG_PERMISSION_LOCKED } from "~/utils/apiError"
 import type { SystemModule } from "~/types/system"
 import { useModuleRegistry } from "~/composables/core/useModuleRegistry"
 import { useAppShellNavigation } from "~/composables/core/useAppShellNavigation"
+import { useSetupTourShell } from "~/composables/core/useSetupTourShell"
+import { useSetupWizard } from "~/composables/core/useSetupWizard"
 import { resolveCentralShellCategory, type CentralShellCategory } from "~/config/centralModuleShell"
 import {
-	SYSTEM_SETTINGS_ROUTE_ICON_D,
+	SYSTEM_SETTINGS_ICON_D,
 	SYSTEM_SETTINGS_SECTION_LABELS,
 } from "~/utils/appShellNavigationUtils"
 
@@ -502,6 +577,19 @@ const handleMobileUserMenu = () => {
 const { user, logout: authLogout } = useAuth()
 const { centralOverviewCategoryGroups, moduleCategoryAccentHex, systemSettingsSections } =
 	useAppShellNavigation()
+const tourMenuItem = computed(() =>
+	systemSettingsSections.value.flatMap((section) => section.items)
+		.find((item) => item.id === "reopen-setup-tour"),
+)
+const { requestedMenu, tourUiActive } = useSetupTourShell()
+const { reopenWizard, navigateFromTour } = useSetupWizard()
+const activateTourLink = (event: MouseEvent, path: string) => {
+	if (!tourUiActive.value) return
+	event.preventDefault()
+	event.stopImmediatePropagation()
+	void navigateFromTour(path)
+}
+const isReopeningSetupTour = ref(false)
 const systemSettingsSectionLabels = SYSTEM_SETTINGS_SECTION_LABELS
 const accessGate = useAccessGate()
 const toast = useToast()
@@ -520,7 +608,9 @@ const handleModuleClick = async (module: SystemModule) => {
 
 const userInfo = computed(() => ({
 	name: user.value?.username || "",
-	role: user.value?.role ? getUserRoleLabel(user.value.role) : "",
+	role: user.value?.role
+		? getUserRoleLabel(user.value.role, user.value.username)
+		: "",
 }))
 
 const route = useRoute()
@@ -597,15 +687,26 @@ const toggleMoreMenu = () => {
 	}
 }
 
+const handleReopenSetupTour = async () => {
+	if (isReopeningSetupTour.value) return
+	isReopeningSetupTour.value = true
+	try {
+		closeUserMenu()
+		closeMoreMenu()
+		closeMobileNav()
+		await reopenWizard()
+	} finally {
+		isReopeningSetupTour.value = false
+	}
+}
+
 // 處理選單項目點擊
 const handleMenuItemClick = (action: string) => {
 	switch (action) {
 		case "theme":
-			// 切換主題
 			toggleTheme()
 			break
 		case "logout":
-			// 處理登出
 			handleLogout()
 			break
 	}
@@ -619,8 +720,9 @@ const handleLogout = async () => {
 	await navigateTo("/login")
 }
 
-// 點擊外部關閉選單
+// 點擊外部關閉選單（平台導覽要求開著選單時不關）
 const handleClickOutside = (event: MouseEvent) => {
+	if (requestedMenu.value !== "none") return
 	const target = event.target as Node
 	if (userMenuRef.value && !userMenuRef.value.contains(target)) {
 		closeUserMenu()
@@ -646,11 +748,34 @@ onUnmounted(() => {
 })
 
 watch(
+	requestedMenu,
+	(menu) => {
+		if (menu === "none") {
+			closeUserMenu()
+			closeMoreMenu()
+			return
+		}
+		if (menu === "overview") {
+			isMoreMenuOpen.value = true
+			isUserMenuOpen.value = false
+			isMobileNavOpen.value = false
+		} else if (menu === "settings") {
+			isUserMenuOpen.value = true
+			isMoreMenuOpen.value = false
+			isMobileNavOpen.value = false
+		}
+	},
+	{ immediate: true },
+)
+
+watch(
 	() => route.path,
 	() => {
-		closeUserMenu()
-		closeMoreMenu()
-		closeMobileNav()
+		if (requestedMenu.value === "none") {
+			closeUserMenu()
+			closeMoreMenu()
+			closeMobileNav()
+		}
 		// 當路由變化到警示紀錄頁面時，更新數量
 		if (route.path === "/core/alert-log") {
 			void loadUnresolvedAlertCount()

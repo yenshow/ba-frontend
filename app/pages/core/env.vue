@@ -41,6 +41,7 @@
 
 <script setup lang="ts">
 import RuntimeConfigSection from "~/components/env/RuntimeConfigSection.vue"
+import ExternalDatabaseSyncSection from "~/components/env/ExternalDatabaseSyncSection.vue"
 import RecordExportRulesSection from "~/components/env/RecordExportRulesSection.vue"
 import PageTabs, { type PageTabItem } from "~/components/common/PageTabs.vue"
 import { unref } from "vue"
