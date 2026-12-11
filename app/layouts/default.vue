@@ -1,15 +1,14 @@
 <template>
 	<div class="bg-ba-gradient min-h-screen">
-		<!-- 頂部橫幅（紅色警告區域） -->
 		<div
+			v-if="safetyBannerEnabled"
 			class="absolute left-0 top-0 -translate-x-[48px] overflow-hidden"
 			style="width: calc(100% + 48px)"
 		>
 			<SafetyBanner />
 		</div>
 
-		<!-- 頂部區域（品牌與時間） -->
-		<div class="pt-20 2xl:pt-32">
+		<div :class="safetyBannerEnabled ? 'pt-20 2xl:pt-32' : 'pt-4 2xl:pt-6'">
 			<HomeHeader />
 		</div>
 		<main class="p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8 lg:pb-28 2xl:px-12 2xl:py-8">
@@ -72,8 +71,18 @@ import BottomNavigation from "~/components/common/BottomNavigation.vue";
 import SafetyBanner from "~/components/home/SafetyBanner.vue";
 import HomeHeader from "~/components/home/HomeHeader.vue";
 import { ACCESS_EVENT_CAMERA_POPUP_MS } from "~/utils/realtimeTiming";
+import { useSafetyBannerEnabled } from "~/composables/core/useSafetyBannerEnabled";
 
 const { user } = useAuth();
+const {
+	enabled: safetyBannerEnabled,
+	isLoaded: safetyBannerLoaded,
+	load: loadSafetyBannerEnabled,
+} = useSafetyBannerEnabled();
+
+onMounted(() => {
+	if (!safetyBannerLoaded.value) void loadSafetyBannerEnabled();
+});
 const { startMonitoring, stopMonitoring } = useAlertMonitor();
 const { isConnected } = useWebSocket();
 const cameraPopup = useAlertCameraLinkagePopup();

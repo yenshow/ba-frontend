@@ -107,32 +107,15 @@
 								</p>
 							</div>
 
-							<fieldset class="flex flex-col gap-2 border-0 p-0 text-base text-white/80">
-								<legend class="mb-0">
-									推播方式<span class="required-mark">*</span>
-								</legend>
-								<div
-									class="flex flex-wrap gap-4"
-									:class="{ 'pointer-events-none opacity-50': dialogBusy }"
-								>
-									<label
-										v-for="opt in DB_SYNC_PUSH_MODE_OPTIONS"
-										:key="opt.value"
-										class="flex cursor-pointer items-center gap-2"
-									>
-										<input
-											v-model="dialog.form.pushMode"
-											type="radio"
-											name="db-sync-push-mode"
-											:value="opt.value"
-											class="h-4 w-4 accent-emerald-400"
-											:aria-label="opt.label"
-											:disabled="dialogBusy"
-										/>
-										<span>{{ opt.label }}</span>
-									</label>
-								</div>
-							</fieldset>
+							<label class="flex flex-col gap-2 text-base text-white/80">
+								<span>推播方式<span class="required-mark">*</span></span>
+								<FilterDropdown
+									:disabled="dialogBusy"
+									v-model="dialog.form.pushMode"
+									:options="pushModeOptions"
+									text-size="text-sm 2xl:text-base"
+								/>
+							</label>
 
 							<label
 								v-if="dialog.form.pushMode === 'fixed'"
@@ -298,7 +281,7 @@
 							<div class="col-span-2 flex flex-col gap-2">
 								<p class="text-sm font-medium text-white/85 2xl:text-base">欄位映射</p>
 								<p class="text-xs text-white/50 2xl:text-sm">
-									勾選要輸出的欄位；「空白欄」無資料、值為空，請把第三方欄位名改成預留欄名稱。拖曳左側握把可調整輸出順序。可用 ↑↓ 調整輸出順序。
+									勾選要輸出的欄位；「空白欄」無資料、值為空，請把第三方欄位名改成預留欄名稱。拖曳左側握把可調整輸出順序。
 								</p>
 								<div class="w-full overflow-hidden rounded-xl border border-white/10">
 									<div
@@ -374,26 +357,24 @@
 											</span>
 										</span>
 										<input
-											v-model="dialog.form.mappings[field.key].targetColumn"
+											v-model="mappingOf(field).targetColumn"
 											type="text"
 											class="form-input-small w-full"
-											:disabled="dialogBusy || !dialog.form.mappings[field.key]?.enabled"
+											:disabled="dialogBusy || !mappingOf(field).enabled"
 											:aria-label="`${field.label} 第三方欄位名`"
-											:required="
-												Boolean(field.required || dialog.form.mappings[field.key]?.enabled)
-											"
+											:required="Boolean(field.required || mappingOf(field).enabled)"
 										/>
 										<div
 											v-if="field.requiresFormat"
 											class="export-mapping-format"
 											:class="{
 												'pointer-events-none opacity-50':
-													dialogBusy || !dialog.form.mappings[field.key]?.enabled,
+													dialogBusy || !mappingOf(field).enabled,
 											}"
 										>
 											<FilterDropdown
 												:disabled="dialogBusy"
-												v-model="dialog.form.mappings[field.key].format"
+												v-model="mappingOf(field).format"
 												:options="getFormatOptionsForField(field)"
 												text-size="text-sm 2xl:text-base"
 											/>
@@ -453,6 +434,7 @@ import {
 	toDropdownOptions,
 } from "~/utils/externalIntegration"
 
+const pushModeOptions = toDropdownOptions(DB_SYNC_PUSH_MODE_OPTIONS)
 const pushIntervalUnitOptions = toDropdownOptions(DB_SYNC_PUSH_INTERVAL_UNIT_OPTIONS)
 
 const confirmDialog = useConfirmDialog()
@@ -483,6 +465,7 @@ const {
 	getDbTypeLabel,
 	exportMode,
 	handleToggleField,
+	mappingOf,
 	draggingFieldKey,
 	dragOverFieldKey,
 	handleFieldDragStart,

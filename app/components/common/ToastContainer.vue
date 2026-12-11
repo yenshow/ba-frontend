@@ -1,6 +1,10 @@
 <template>
 	<Teleport to="body">
-		<div class="fixed right-4 top-[10%] z-[9999] space-y-2">
+		<div
+			class="fixed right-4 top-[10%] z-[9999] space-y-2 transition-opacity"
+			:class="tourUiActive ? 'pointer-events-none opacity-0' : ''"
+			:aria-hidden="tourUiActive || undefined"
+		>
 			<TransitionGroup name="toast" tag="div">
 				<div
 					v-for="toast in toasts"
@@ -91,8 +95,11 @@
 <script setup lang="ts">
 import type { Toast } from "~/composables/core/useToast";
 import { useToast } from "~/composables/core/useToast";
+import { useSetupTourShell } from "~/composables/core/useSetupTourShell";
 import { useAlertMonitor, SUMMARY_TOAST_KEY } from "~/composables/monitoring/useAlertMonitor";
 import { navigateConstructionRoute } from "~/utils/constructionNavigationUtils";
+
+const { tourUiActive } = useSetupTourShell();
 
 const route = useRoute();
 const { toasts, removeToast } = useToast();

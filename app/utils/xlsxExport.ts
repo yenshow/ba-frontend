@@ -3,6 +3,8 @@
  * 人流／車輛／時段簽到與後端備份版面對齊
  */
 
+import { downloadBlobFile } from "~/utils/csvExport"
+
 export type XlsxTableSection = {
 	title: string
 	headers: string[]
@@ -276,13 +278,5 @@ export const downloadReportWorkbook = (
 		},
 	])
 	const name = filename.endsWith(".xlsx") ? filename : `${filename}.xlsx`
-	const url = URL.createObjectURL(blob)
-	const link = document.createElement("a")
-	link.href = url
-	link.download = name
-	link.setAttribute("aria-label", "下載 Excel")
-	document.body.appendChild(link)
-	link.click()
-	document.body.removeChild(link)
-	URL.revokeObjectURL(url)
+	downloadBlobFile(blob, name)
 }

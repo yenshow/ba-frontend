@@ -190,9 +190,9 @@ import SearchInput from "~/components/common/SearchInput.vue"
 import TimeRangePicker from "~/components/common/TimeRangePicker.vue"
 import { canResolveMedia, useResolvedMediaList } from "~/composables/core/useImageCenter"
 import { useMediaLightbox } from "~/composables/core/useMediaLightbox"
-import { downloadReportWorkbook } from "~/utils/xlsxExport"
 import { TIME_RANGE_PRESETS_FULL_REPORT } from "~/utils/dateUtils"
 import type { RollCallReportAttendanceRow, RollCallReportSession } from "~/types/rollCall"
+import { downloadReportWorkbook } from "~/utils/xlsxExport"
 import {
 	normalizeRollCallStatLabels,
 	resolveSharedRollCallStatLabels,
@@ -482,7 +482,7 @@ const handleExportXlsx = () => {
 				Object.fromEntries(DETAIL_HEADERS.map((h, i) => [h, r.cells[i] ?? ""])),
 			),
 		},
-		`時段簽到報表_${dateStr}.xlsx`,
+		`時段簽到報表_${dateStr}`,
 	)
 }
 </script>

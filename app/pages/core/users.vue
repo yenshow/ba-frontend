@@ -62,7 +62,7 @@
 									<span
 										:class="[getRoleBadgeClass(user.role), 'rounded px-2 py-1 2xl:px-3 2xl:py-1.5']"
 									>
-										{{ getUserRoleLabel(user.role) }}
+										{{ getUserRoleLabel(user.role, user.username) }}
 									</span>
 								</td>
 								<td class="table-td">
@@ -180,7 +180,7 @@
 											class="form-input cursor-not-allowed bg-white/5 text-white/80"
 											aria-readonly="true"
 										>
-											{{ getUserRoleLabel(formData.role) }}
+											{{ getUserRoleLabel(formData.role, editingUser?.username) }}
 										</div>
 										<FilterDropdown
 											v-else

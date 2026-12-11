@@ -27,10 +27,10 @@
 					ref="dropdownMenuRef"
 					:id="menuId"
 					@keydown.esc="closeFromKeyboard"
-					class="fixed z-[9999] rounded-lg border border-white/20 bg-slate-800 shadow-lg"
+					class="fixed z-[9999] flex flex-col overflow-hidden rounded-lg border border-white/20 bg-slate-800 shadow-lg"
 					:style="dropdownStyle"
 				>
-					<div class="show-scrollbar max-h-60 overflow-y-auto p-2">
+					<div class="show-scrollbar min-h-0 flex-1 overflow-y-auto p-2">
 						<div class="space-y-1">
 							<button
 								v-for="option in options"
@@ -92,17 +92,22 @@ const dropdownStyle = computed(() => {
 		return {};
 	}
 
-	const rect = dropdownRef.value.getBoundingClientRect();
-	const triggerWidth = rect.width;
+	const rect = dropdownRef.value.getBoundingClientRect()
+	const gap = 8
+	const maxMenu = 240
+	const spaceBelow = window.innerHeight - rect.bottom - gap
+	const spaceAbove = rect.top - gap
+	const openUp = spaceBelow < maxMenu && spaceAbove > spaceBelow
+	const available = Math.max(120, Math.min(maxMenu, openUp ? spaceAbove : spaceBelow))
 
-	// 計算位置：在輸入框下方，左對齊
-	// getBoundingClientRect() 返回的是相對於視口的座標，fixed 定位也是相對於視口
 	return {
-		top: `${rect.bottom + 8}px`, // 8px = mt-2
+		top: openUp ? "auto" : `${rect.bottom + gap}px`,
+		bottom: openUp ? `${window.innerHeight - rect.top + gap}px` : "auto",
 		left: `${rect.left}px`,
-		width: `${triggerWidth}px`
-	};
-});
+		width: `${rect.width}px`,
+		maxHeight: `${available}px`,
+	}
+})
 
 // 切換下拉選單
 const openFromKeyboard = async () => {

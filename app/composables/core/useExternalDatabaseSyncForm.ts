@@ -32,7 +32,6 @@ import {
 	resolveOrderedFields,
 } from "~/utils/exportFieldOrder"
 import { useExportFieldDragOrder } from "~/composables/core/useExportFieldDragOrder"
-import { filterExportEventTypesForConstruction } from "~/utils/constructionExternalIntegration"
 
 export { DB_SYNC_DB_TYPE_OPTIONS }
 
@@ -168,6 +167,12 @@ export const useExternalDatabaseSyncForm = () => {
 		}
 	}
 
+	/** 供表單 v-model：保證 mappings[key] 存在，避免開啟對話框載入中讀到 undefined */
+	const mappingOf = (field: ExportFieldCatalogItem): SyncMapping => {
+		ensureFieldMapping(field)
+		return dialog.form.mappings[field.key]!
+	}
+
 	const initAllFieldMappings = (enabledKeys?: Set<string>) => {
 		for (const f of fields.value) {
 			ensureFieldMapping(f)
@@ -221,9 +226,7 @@ export const useExternalDatabaseSyncForm = () => {
 			{ method: "GET" },
 		)
 		fields.value = data.fields || []
-		if (data.eventTypes?.length) {
-			eventTypes.value = filterExportEventTypesForConstruction(data.eventTypes)
-		}
+		if (data.eventTypes?.length) eventTypes.value = data.eventTypes
 		fieldOrderKeys.value = buildCatalogFieldOrder(fields.value)
 		dialog.form.mappings = {}
 		initAllFieldMappings()
@@ -279,14 +282,17 @@ export const useExternalDatabaseSyncForm = () => {
 		try {
 			const data = await request<SyncConfigResponse>("/external-sync/configs", { method: "GET" })
 			configs.value = data.configs || []
-			if (data.eventTypes?.length) {
-				eventTypes.value = filterExportEventTypesForConstruction(data.eventTypes)
-			}
+			if (data.eventTypes?.length) eventTypes.value = data.eventTypes
 		} catch (e) {
 			loadError.value = handleError(e, "載入資料庫對接設定失敗") ?? "載入資料庫對接設定失敗"
 		} finally {
 			isLoading.value = false
 		}
+	}
+
+	const resetDialogCatalog = () => {
+		fields.value = []
+		fieldOrderKeys.value = []
 	}
 
 	const handleCreate = async () => {
@@ -301,6 +307,7 @@ export const useExternalDatabaseSyncForm = () => {
 		dialog.mode = "create"
 		dialog.form = createEmptyForm()
 		dialog.form.eventType = createEventTypeOptions.value[0]?.value ?? "access_control"
+		resetDialogCatalog()
 		dialog.open = true
 		await loadFieldsForEventType(dialog.form.eventType)
 		dialog.form.grain = normalizeGrainBySchema(currentFilterSchema.value, undefined)
@@ -313,6 +320,7 @@ export const useExternalDatabaseSyncForm = () => {
 		}
 		dialog.mode = "edit"
 		dialog.form = createEmptyForm()
+		resetDialogCatalog()
 		dialog.open = true
 		await loadFieldsForEventType(cfg.eventType)
 		applyConfigToDialog(cfg)
@@ -494,6 +502,7 @@ export const useExternalDatabaseSyncForm = () => {
 		getDbTypeLabel,
 		exportMode,
 		handleToggleField,
+		mappingOf,
 		draggingFieldKey,
 		dragOverFieldKey,
 		handleFieldDragStart,

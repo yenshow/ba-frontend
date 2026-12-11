@@ -205,7 +205,6 @@ import { canResolveMedia, useResolvedMediaList } from "~/composables/core/useIma
 import { useMediaLightbox } from "~/composables/core/useMediaLightbox";
 import MediaLightbox from "~/components/common/MediaLightbox.vue";
 import { formatDate, TIME_RANGE_PRESETS_FULL_REPORT } from "~/utils/dateUtils";
-import { downloadReportWorkbook } from "~/utils/xlsxExport";
 import {
 	ATTENDANCE_EXPORT_HEADERS,
 	buildDailyAttendanceRows,
@@ -217,6 +216,7 @@ import {
 	getEntryOnlyPersonsForDay,
 	getUnitStatsForDay
 } from "~/utils/peopleCountingTransition";
+import { downloadReportWorkbook } from "~/utils/xlsxExport";
 import {
 	normalizeLogDisplayColumns,
 	PEOPLE_COUNTING_LOG_COLUMN_LABELS,
@@ -684,7 +684,7 @@ const handleExportXlsx = () => {
 				headers: [...ATTENDANCE_EXPORT_HEADERS],
 				rows: attendanceTableRows.value,
 			},
-			`people_counting_attendance_${dateStr}.xlsx`,
+			`people_counting_attendance_${dateStr}`,
 		);
 		return;
 	}
@@ -704,7 +704,7 @@ const handleExportXlsx = () => {
 				return row;
 			})
 		},
-		`people_counting_logs_${dateStr}.xlsx`
+		`people_counting_logs_${dateStr}`,
 	);
 };
 </script>

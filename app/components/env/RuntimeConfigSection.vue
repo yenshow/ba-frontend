@@ -1,8 +1,8 @@
 <template>
 	<section class="section-card h-full">
 		<div class="mb-4 flex flex-wrap items-center gap-x-4">
-			<h2 class="text-theme-primary text-lg font-semibold 2xl:text-xl">營運設定</h2>
-			<span v-if="isSaving" class="text-theme-muted text-sm" aria-live="polite">儲存中…</span>
+			<h2 class="text-lg font-semibold text-theme-primary 2xl:text-xl">營運設定</h2>
+			<span v-if="isSaving" class="text-sm text-theme-muted" aria-live="polite">儲存中…</span>
 			<button
 				v-else-if="hasUnsavedChanges"
 				type="button"
@@ -100,21 +100,71 @@
 						</template>
 					</div>
 				</div>
+
+				<div class="space-y-4">
+					<h3 class="text-base font-medium text-white/90 2xl:text-lg">跑馬燈</h3>
+					<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+						<div class="flex min-w-0 flex-col gap-1">
+							<span class="text-sm font-medium text-white/85 2xl:text-base">關閉跑馬燈</span>
+							<label
+								class="inline-flex min-h-[42px] cursor-pointer items-center gap-3 rounded-lg border border-white/20 bg-black/30 px-3 py-2"
+								for="safety-banner-disabled"
+							>
+								<input
+									id="safety-banner-disabled"
+									type="checkbox"
+									class="h-4 w-4 rounded border-white/30 bg-black/40 text-teal-400 focus:ring-teal-400/40"
+									:checked="!safetyBannerEnabled"
+									:disabled="bannerFormDisabled"
+									aria-label="關閉跑馬燈"
+									@change="
+										handleBannerToggle(($event.target as HTMLInputElement).checked)
+									"
+								/>
+								<span class="text-sm text-white/85 2xl:text-base">
+									{{ safetyBannerEnabled ? "顯示中" : "已關閉" }}
+								</span>
+							</label>
+						</div>
+					</div>
+				</div>
 			</div>
 		</AsyncPanel>
 	</section>
 </template>
 
 <script setup lang="ts">
-import AsyncPanel from "~/components/common/AsyncPanel.vue";
-import { useRuntimeConfigPage } from "~/composables/core/useRuntimeConfigPage";
+import AsyncPanel from "~/components/common/AsyncPanel.vue"
+import { useRuntimeConfigPage } from "~/composables/core/useRuntimeConfigPage"
+import { useSafetyBannerEnabled } from "~/composables/core/useSafetyBannerEnabled"
 import {
 	RUNTIME_FIELD_INPUT_CLASS,
 	getSectionGridFields,
 	isRuntimeBooleanTrue,
-	setRuntimeBooleanValue
-} from "~/utils/runtimeConfigForm";
+	setRuntimeBooleanValue,
+} from "~/utils/runtimeConfigForm"
 
 const { schema, form, isLoading, isSaving, loadError, formDisabled, hasUnsavedChanges, handleSave } =
-	useRuntimeConfigPage();
+	useRuntimeConfigPage()
+
+const {
+	enabled: safetyBannerEnabled,
+	isLoading: bannerLoading,
+	isSaving: bannerSaving,
+	load: loadSafetyBanner,
+	setEnabled: setSafetyBannerEnabled,
+} = useSafetyBannerEnabled()
+
+const bannerFormDisabled = computed(
+	() => formDisabled.value || bannerLoading.value || bannerSaving.value,
+)
+
+const handleBannerToggle = async (closed: boolean) => {
+	if (bannerFormDisabled.value) return
+	await setSafetyBannerEnabled(!closed)
+}
+
+onMounted(() => {
+	void loadSafetyBanner()
+})
 </script>

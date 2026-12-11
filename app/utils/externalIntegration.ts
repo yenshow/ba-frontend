@@ -144,9 +144,11 @@ export const FIELD_TIME_FORMAT_OPTIONS = [
 	{ label: "HHmm", value: "HHmm" },
 ]
 
-/** 欄位：日期時間 */
+/** 欄位：日期時間（含緊湊型，例 20270301175259） */
 export const DATETIME_FORMAT_OPTIONS = [
 	{ label: "yyyy-MM-dd HH:mm:ss", value: "yyyy-MM-dd HH:mm:ss" },
+	{ label: "yyyyMMddHHmmss", value: "yyyyMMddHHmmss" },
+	{ label: "yyyyMMddHHmm", value: "yyyyMMddHHmm" },
 	{ label: "yyyy-MM-dd HH:mm", value: "yyyy-MM-dd HH:mm" },
 	{ label: "yyyy/MM/dd HH:mm:ss", value: "yyyy/MM/dd HH:mm:ss" },
 	{ label: "yyyy/MM/dd HH:mm", value: "yyyy/MM/dd HH:mm" },
@@ -214,6 +216,9 @@ export const DB_SYNC_PUSH_MODE_OPTIONS = [
 
 export type DbSyncPushMode = (typeof DB_SYNC_PUSH_MODE_OPTIONS)[number]["value"]
 
+/** 間隔單位（對接＝秒／分；轉存＝分／時） */
+export type IntervalUnit = "seconds" | "minutes" | "hours"
+
 export const DB_SYNC_PUSH_INTERVAL_UNIT_OPTIONS = [
 	{ value: "seconds", label: "秒" },
 	{ value: "minutes", label: "分鐘" },
@@ -229,66 +234,26 @@ export const DB_SYNC_DEFAULT_PUSH_INTERVAL_SECONDS = 30
 
 export const DB_SYNC_DEFAULT_PUSH_TIME = "18:00"
 
-export const normalizePushMode = (raw: unknown): DbSyncPushMode => {
-	const v = String(raw ?? "fixed").trim().toLowerCase()
-	return v === "realtime" ? "realtime" : "fixed"
-}
-
-export const normalizePushIntervalSeconds = (raw: unknown): number | null => {
-	const n = Number(raw)
-	if (!Number.isFinite(n)) return null
-	const sec = Math.trunc(n)
-	if (sec < DB_SYNC_MIN_PUSH_INTERVAL_SECONDS || sec > DB_SYNC_MAX_PUSH_INTERVAL_SECONDS) {
-		return null
-	}
-	return sec
-}
-
-export const splitPushInterval = (
-	seconds: number,
-): { value: string; unit: DbSyncPushIntervalUnit } => {
-	const sec = normalizePushIntervalSeconds(seconds) ?? DB_SYNC_DEFAULT_PUSH_INTERVAL_SECONDS
-	if (sec >= 60 && sec % 60 === 0) {
-		return { value: String(sec / 60), unit: "minutes" }
-	}
-	return { value: String(sec), unit: "seconds" }
-}
-
-export const joinPushIntervalSeconds = (
-	valueRaw: unknown,
-	unit: DbSyncPushIntervalUnit,
-): number | null => {
-	const n = Number(valueRaw)
-	if (!Number.isFinite(n)) return null
-	const value = Math.trunc(n)
-	if (value <= 0) return null
-	const seconds = unit === "minutes" ? value * 60 : value
-	return normalizePushIntervalSeconds(seconds)
-}
-
-export const formatPushScheduleLabel = (
-	modeRaw: unknown,
-	pushTimeRaw: unknown,
-	intervalSecondsRaw: unknown,
-): string => {
-	const mode = normalizePushMode(modeRaw)
-	if (mode === "realtime") {
-		const sec =
-			normalizePushIntervalSeconds(intervalSecondsRaw) ??
-			DB_SYNC_DEFAULT_PUSH_INTERVAL_SECONDS
-		if (sec >= 60 && sec % 60 === 0) return `每 ${sec / 60} 分鐘`
-		return `每 ${sec} 秒`
-	}
-	const time = String(pushTimeRaw ?? "").trim() || DB_SYNC_DEFAULT_PUSH_TIME
-	return `每日 ${time}`
-}
-
 export const RECORD_EXPORT_DEFAULT_EXPORT_TIME = "00:00"
+
+/** 記錄轉存間隔：最短 1 分鐘、最長 24 小時 */
+export const RECORD_EXPORT_MIN_INTERVAL_SECONDS = 60
+export const RECORD_EXPORT_MAX_INTERVAL_SECONDS = 24 * 60 * 60
+export const RECORD_EXPORT_DEFAULT_INTERVAL_SECONDS = 30 * 60
+
+export const RECORD_EXPORT_INTERVAL_UNIT_OPTIONS = [
+	{ value: "minutes", label: "分鐘" },
+	{ value: "hours", label: "小時" },
+] as const
+
+export type RecordExportIntervalUnit =
+	(typeof RECORD_EXPORT_INTERVAL_UNIT_OPTIONS)[number]["value"]
 
 export const SCHEDULE_FREQ_OPTIONS = [
 	{ value: "daily", label: "每日" },
 	{ value: "weekly", label: "每週" },
 	{ value: "monthly", label: "每月" },
+	{ value: "interval", label: "間隔" },
 ] as const
 
 export type ScheduleFreq = (typeof SCHEDULE_FREQ_OPTIONS)[number]["value"]
@@ -308,14 +273,157 @@ export const MONTH_DAY_OPTIONS = Array.from({ length: 31 }, (_, i) => {
 	return { value: String(d), label: `${d} 日` }
 })
 
+const UNIT_SECONDS: Record<IntervalUnit, number> = {
+	seconds: 1,
+	minutes: 60,
+	hours: 3600,
+}
+
+/** 對接／轉存共用：秒數落在 [min,max] 才通過 */
+export const normalizeIntervalSeconds = (
+	raw: unknown,
+	min: number,
+	max: number,
+): number | null => {
+	const n = Number(raw)
+	if (!Number.isFinite(n)) return null
+	const sec = Math.trunc(n)
+	if (sec < min || sec > max) return null
+	return sec
+}
+
+export const formatIntervalLabel = (secondsRaw: unknown, fallbackSeconds: number): string => {
+	const n = Number(secondsRaw)
+	const sec = Number.isFinite(n) && n > 0 ? Math.trunc(n) : fallbackSeconds
+	if (sec >= 3600 && sec % 3600 === 0) return `每 ${sec / 3600} 小時`
+	if (sec >= 60 && sec % 60 === 0) return `每 ${sec / 60} 分鐘`
+	return `每 ${sec} 秒`
+}
+
+export const splitIntervalByUnits = <T extends IntervalUnit>(
+	seconds: number,
+	units: readonly T[],
+	fallbackSeconds: number,
+): { value: string; unit: T } => {
+	const sec = Number.isFinite(seconds) && seconds > 0 ? Math.trunc(seconds) : fallbackSeconds
+	const ordered = [...units].sort((a, b) => UNIT_SECONDS[b] - UNIT_SECONDS[a])
+	for (const unit of ordered) {
+		const factor = UNIT_SECONDS[unit]
+		if (sec >= factor && sec % factor === 0) {
+			return { value: String(sec / factor), unit }
+		}
+	}
+	const smallest = ordered[ordered.length - 1] ?? units[0]!
+	const factor = UNIT_SECONDS[smallest]
+	return {
+		value: String(Math.max(1, Math.round(sec / factor))),
+		unit: smallest,
+	}
+}
+
+export const joinIntervalSeconds = (
+	valueRaw: unknown,
+	unit: IntervalUnit,
+	min: number,
+	max: number,
+): number | null => {
+	const n = Number(valueRaw)
+	if (!Number.isFinite(n)) return null
+	const value = Math.trunc(n)
+	if (value <= 0) return null
+	return normalizeIntervalSeconds(value * UNIT_SECONDS[unit], min, max)
+}
+
+export const normalizePushMode = (raw: unknown): DbSyncPushMode => {
+	const v = String(raw ?? "fixed").trim().toLowerCase()
+	return v === "realtime" ? "realtime" : "fixed"
+}
+
+export const normalizePushIntervalSeconds = (raw: unknown): number | null =>
+	normalizeIntervalSeconds(
+		raw,
+		DB_SYNC_MIN_PUSH_INTERVAL_SECONDS,
+		DB_SYNC_MAX_PUSH_INTERVAL_SECONDS,
+	)
+
+export const splitPushInterval = (
+	seconds: number,
+): { value: string; unit: DbSyncPushIntervalUnit } =>
+	splitIntervalByUnits(
+		seconds,
+		["minutes", "seconds"] as const,
+		DB_SYNC_DEFAULT_PUSH_INTERVAL_SECONDS,
+	)
+
+export const joinPushIntervalSeconds = (
+	valueRaw: unknown,
+	unit: DbSyncPushIntervalUnit,
+): number | null =>
+	joinIntervalSeconds(
+		valueRaw,
+		unit,
+		DB_SYNC_MIN_PUSH_INTERVAL_SECONDS,
+		DB_SYNC_MAX_PUSH_INTERVAL_SECONDS,
+	)
+
+export const formatPushScheduleLabel = (
+	modeRaw: unknown,
+	pushTimeRaw: unknown,
+	intervalSecondsRaw: unknown,
+): string => {
+	const mode = normalizePushMode(modeRaw)
+	if (mode === "realtime") {
+		return formatIntervalLabel(
+			normalizePushIntervalSeconds(intervalSecondsRaw) ??
+				DB_SYNC_DEFAULT_PUSH_INTERVAL_SECONDS,
+			DB_SYNC_DEFAULT_PUSH_INTERVAL_SECONDS,
+		)
+	}
+	const time = String(pushTimeRaw ?? "").trim() || DB_SYNC_DEFAULT_PUSH_TIME
+	return `每日 ${time}`
+}
+
 export const normalizeScheduleFreq = (raw: unknown): ScheduleFreq => {
 	const v = String(raw ?? "daily").trim().toLowerCase()
-	if (v === "weekly" || v === "monthly") return v
+	if (v === "weekly" || v === "monthly" || v === "interval") return v
 	return "daily"
 }
 
+export const normalizeExportIntervalSeconds = (raw: unknown): number | null =>
+	normalizeIntervalSeconds(
+		raw,
+		RECORD_EXPORT_MIN_INTERVAL_SECONDS,
+		RECORD_EXPORT_MAX_INTERVAL_SECONDS,
+	)
+
+export const splitExportInterval = (
+	seconds: number,
+): { value: string; unit: RecordExportIntervalUnit } =>
+	splitIntervalByUnits(
+		seconds,
+		["hours", "minutes"] as const,
+		RECORD_EXPORT_DEFAULT_INTERVAL_SECONDS,
+	)
+
+export const joinExportIntervalSeconds = (
+	valueRaw: unknown,
+	unit: RecordExportIntervalUnit,
+): number | null =>
+	joinIntervalSeconds(
+		valueRaw,
+		unit,
+		RECORD_EXPORT_MIN_INTERVAL_SECONDS,
+		RECORD_EXPORT_MAX_INTERVAL_SECONDS,
+	)
+
+export const formatExportIntervalLabel = (secondsRaw: unknown): string =>
+	formatIntervalLabel(
+		normalizeExportIntervalSeconds(secondsRaw) ?? RECORD_EXPORT_DEFAULT_INTERVAL_SECONDS,
+		RECORD_EXPORT_DEFAULT_INTERVAL_SECONDS,
+	)
+
 export const normalizeScheduleDay = (freq: ScheduleFreq, raw: unknown): number | null => {
-	if (freq === "daily") return null
+	if (freq === "daily" || freq === "interval") return null
 	const n = Number(raw)
 	if (!Number.isFinite(n)) return null
 	const day = Math.trunc(n)
@@ -328,8 +436,10 @@ export const formatExportScheduleLabel = (
 	freqRaw: unknown,
 	dayRaw: unknown,
 	timeRaw: unknown,
+	intervalSecondsRaw?: unknown,
 ): string => {
 	const freq = normalizeScheduleFreq(freqRaw)
+	if (freq === "interval") return formatExportIntervalLabel(intervalSecondsRaw)
 	const time = String(timeRaw ?? "").trim() || "00:00"
 	if (freq === "daily") return `每日 ${time}`
 	if (freq === "weekly") {

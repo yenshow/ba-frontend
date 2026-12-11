@@ -1,12 +1,13 @@
 <template>
 	<nav
 		v-if="isAuthenticated"
-		class="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 overflow-hidden rounded-full bg-slate-900/80 p-3 shadow-2xl backdrop-blur-xl transition-all duration-300 ease-in-out"
+		class="fixed bottom-3 left-1/2 z-50 w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 overflow-hidden rounded-3xl sm:rounded-full bg-slate-900/80 p-3 shadow-2xl backdrop-blur-xl transition-all duration-300 ease-in-out"
 		@mouseenter="handleMouseEnter"
 		@mouseleave="handleMouseLeave"
 	>
 		<!-- 收縮狀態：顯示當前活動項目的圖標 -->
 		<Transition
+			:css="!tourUiActive"
 			mode="out-in"
 			enter-active-class="transition-all duration-300"
 			enter-from-class="opacity-0"
@@ -47,9 +48,9 @@
 			</div>
 
 			<!-- 展開狀態：顯示完整導航 -->
-			<div v-else key="expanded" class="flex items-center justify-center gap-6">
-				<!-- 主要導航項目 -->
-				<div class="flex items-center justify-center gap-3">
+			<div v-else key="expanded" class="flex min-w-0 flex-col items-center gap-2 sm:flex-row sm:gap-6">
+				<!-- 工地模組 -->
+				<div v-if="mainNavigationItems.length" class="show-scrollbar flex min-w-0 max-w-full items-center gap-3 overflow-x-auto">
 					<button
 						v-for="item in mainNavigationItems"
 						:key="item.id"
@@ -86,12 +87,13 @@
 				</div>
 
 				<!-- 分隔線 -->
-				<div class="h-12 w-px bg-white/20"></div>
+				<div v-if="mainNavigationItems.length" class="hidden h-12 w-px shrink-0 bg-white/20 sm:block"></div>
 
 				<!-- 輔助功能區：由左至右 1.警示紀錄 2.系統總覽 3.系統設定 4.首頁 -->
-				<div class="flex items-center gap-3">
+				<div class="flex shrink-0 items-center gap-1 sm:gap-3">
 					<!-- 1. 警示紀錄 -->
 					<button
+						data-tour-id="shell.alerts"
 						:class="getButtonClasses(isActive('/core/alert-log'))"
 						@click.stop="navigateToRoute('/core/alert-log')"
 						aria-label="警示紀錄"
@@ -115,6 +117,7 @@
 					<div v-if="hasConstructionOverviewMenu" class="relative z-[100]" data-more-functions-menu>
 						<button
 							ref="moreFunctionsButtonRef"
+							data-tour-id="shell.overview"
 							:class="getButtonClasses(showMoreFunctionsMenu)"
 							@click.stop="toggleMoreFunctionsMenu"
 							aria-label="系統總覽"
@@ -127,6 +130,7 @@
 						</button>
 						<Teleport to="body">
 							<Transition
+								:css="!tourUiActive"
 								enter-active-class="transition-all duration-200"
 								enter-from-class="opacity-0 translate-y-1"
 								enter-to-class="opacity-100 translate-y-0"
@@ -137,20 +141,32 @@
 								<div
 									v-if="showMoreFunctionsMenu"
 									data-more-functions-dropdown
+									data-tour-id="tour.panel.overview"
 									:style="moreFunctionsMenuStyle"
-									class="fixed z-[9999] w-52 rounded-lg border border-white/20 bg-slate-900/95 p-2 shadow-xl backdrop-blur-md"
+									:class="[
+										'fixed z-[9999] w-52 overflow-y-auto rounded-lg border border-white/20 bg-slate-900/95 p-2 backdrop-blur-md max-sm:!inset-x-0 max-sm:mx-auto',
+										tourUiActive ? 'shadow-none' : 'shadow-xl',
+									]"
 								>
 									<button
 										v-for="module in constructionOverviewModules"
 										:key="module.id"
 										type="button"
+										:data-tour-id="
+											module.route === '/core/device'
+												? 'home.devices'
+												: module.route === '/core/personnel'
+													? 'home.personnel'
+													: undefined
+										"
 										:class="[
 											'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-all duration-200',
 											isModuleLocked(module)
 												? 'cursor-not-allowed text-white/50 opacity-60'
 												: 'text-white/80 hover:bg-white/10 hover:text-white'
 										]"
-										@click="handleModuleClick(module)"
+										:data-tour-action="accessGate.canAccessModule(module) ? '' : undefined"
+										@click="tourUiActive ? navigateFromTour(module.route) : handleModuleClick(module)"
 										:aria-label="module.name"
 									>
 										<div class="relative flex h-8 w-8 flex-shrink-0 items-center justify-center">
@@ -179,6 +195,7 @@
 						<button
 							ref="userMenuButtonRef"
 							data-user-menu
+							data-tour-id="shell.settings"
 							:class="getButtonClasses(showUserMenu)"
 							@click.stop="toggleUserMenu"
 							aria-label="系統設定"
@@ -191,6 +208,7 @@
 						</button>
 						<Teleport to="body">
 							<Transition
+								:css="!tourUiActive"
 								enter-active-class="transition-all duration-200"
 								enter-from-class="opacity-0 translate-y-1"
 								enter-to-class="opacity-100 translate-y-0"
@@ -201,14 +219,18 @@
 								<div
 									v-if="showUserMenu"
 									data-user-dropdown
+									data-tour-id="tour.panel.settings"
 									:style="userMenuStyle"
-									class="fixed z-[9999] w-48 rounded-lg border border-white/20 bg-slate-900/95 p-2 shadow-xl backdrop-blur-md"
+									:class="[
+										'fixed z-[9999] w-48 overflow-y-auto rounded-lg border border-white/20 bg-slate-900/95 p-2 backdrop-blur-md max-sm:!inset-x-0 max-sm:mx-auto',
+										tourUiActive ? 'shadow-none' : 'shadow-xl',
+									]"
 								>
 									<!-- 使用者資訊區 -->
 									<div class="mb-2 border-b border-white/10 px-3 py-2">
 										<p class="text-sm font-semibold text-white">{{ user?.username || "使用者" }}</p>
 										<p class="text-xs text-white/60">
-											{{ getUserRoleLabel(user?.role) }}
+											{{ getUserRoleLabel(user?.role, user?.username) }}
 										</p>
 									</div>
 
@@ -223,18 +245,79 @@
 											<template v-for="item in group.items" :key="item.id">
 												<button
 													v-if="item.kind === 'route' && item.route"
-													class="flex w-full items-center rounded-md px-3 py-2 text-left text-sm text-white/80 transition-all duration-200 hover:bg-white/10 hover:text-white"
-													@click="navigateToRoute(item.route)"
+													:data-tour-id="
+														item.id === 'license'
+															? 'settings.license'
+															: item.id === 'users'
+																? 'settings.users'
+																: undefined
+													"
+													class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-white/80 transition-all duration-200 hover:bg-white/10 hover:text-white"
+													data-tour-action
+													@click="tourUiActive ? navigateFromTour(item.route) : navigateToRoute(item.route)"
 													:aria-label="item.label"
 												>
+													<svg
+														v-if="SYSTEM_SETTINGS_ICON_D[item.id]"
+														class="h-4 w-4 shrink-0"
+														fill="none"
+														stroke="currentColor"
+														viewBox="0 0 24 24"
+														aria-hidden="true"
+													>
+														<path
+															stroke-linecap="round"
+															stroke-linejoin="round"
+															stroke-width="2"
+															:d="SYSTEM_SETTINGS_ICON_D[item.id]"
+														/>
+													</svg>
 													{{ item.label }}
 												</button>
 												<button
+													v-else-if="item.kind === 'action' && item.id === 'reopen-setup-tour'"
+													type="button"
+													class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-white/80 transition-all duration-200 hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+													:disabled="isReopeningSetupTour"
+													:aria-label="item.label"
+													@click="handleReopenSetupTour"
+												>
+													<svg
+														class="h-4 w-4 shrink-0"
+														fill="none"
+														stroke="currentColor"
+														viewBox="0 0 24 24"
+														aria-hidden="true"
+													>
+														<path
+															stroke-linecap="round"
+															stroke-linejoin="round"
+															stroke-width="2"
+															:d="SYSTEM_SETTINGS_ICON_D[item.id]"
+														/>
+													</svg>
+													{{ isReopeningSetupTour ? "開啟中..." : item.label }}
+												</button>
+												<button
 													v-else-if="item.kind === 'theme'"
-													class="flex w-full items-center rounded-md px-3 py-2 text-left text-sm text-white/80 transition-all duration-200 hover:bg-white/10 hover:text-white"
+													class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-white/80 transition-all duration-200 hover:bg-white/10 hover:text-white"
 													@click="handleThemeToggle"
 													:aria-label="theme === 'light' ? '切換為黑暗模式' : '切換為明亮模式'"
 												>
+													<svg
+														class="h-4 w-4 shrink-0"
+														fill="none"
+														stroke="currentColor"
+														viewBox="0 0 24 24"
+														aria-hidden="true"
+													>
+														<path
+															stroke-linecap="round"
+															stroke-linejoin="round"
+															stroke-width="2"
+															:d="theme === 'light' ? SYSTEM_SETTINGS_ICON_D.moon : SYSTEM_SETTINGS_ICON_D.sun"
+														/>
+													</svg>
 													{{ theme === "light" ? "黑暗模式" : "明亮模式" }}
 												</button>
 												<button
@@ -301,7 +384,12 @@ import { useModuleRegistry } from "~/composables/core/useModuleRegistry";
 import {
 	useAppShellNavigation,
 } from "~/composables/core/useAppShellNavigation";
-import { SYSTEM_SETTINGS_SECTION_LABELS } from "~/utils/appShellNavigationUtils";
+import { useSetupTourShell } from "~/composables/core/useSetupTourShell";
+import { useSetupWizard } from "~/composables/core/useSetupWizard";
+import {
+	SYSTEM_SETTINGS_ICON_D,
+	SYSTEM_SETTINGS_SECTION_LABELS,
+} from "~/utils/appShellNavigationUtils";
 import { useTheme } from "~/composables/core/useTheme";
 import { navigateConstructionRoute } from "~/utils/constructionNavigationUtils";
 
@@ -310,6 +398,9 @@ const router = useRouter();
 const { user, isAuthenticated, logout } = useAuth();
 const { constructionOverviewModules, hasConstructionOverviewMenu, systemSettingsSections } =
 	useAppShellNavigation();
+const { requestedMenu, tourUiActive } = useSetupTourShell();
+const { reopenWizard, navigateFromTour } = useSetupWizard();
+const isReopeningSetupTour = ref(false);
 const systemSettingsSectionLabels = SYSTEM_SETTINGS_SECTION_LABELS;
 const { theme, toggleTheme } = useTheme();
 const toast = useToast();
@@ -328,14 +419,8 @@ const MAIN_NAV_ROUTE_ORDER = [
 ] as const;
 
 const mainNavigationItems = computed<SystemModule[]>(() => {
-	const modules = moduleRegistry
-		.getAllModules()
-		.filter((m) => MAIN_NAV_ROUTE_ORDER.includes(m.route as (typeof MAIN_NAV_ROUTE_ORDER)[number]));
-	const byRoute = new Map(modules.map(m => [m.route, m] as const));
-	const ordered = MAIN_NAV_ROUTE_ORDER.map(r => byRoute.get(r)).filter(Boolean) as SystemModule[];
-	// 若 registry 內容有增減（或排序調整），將未列入固定順序者補在後面
-	const leftovers = modules.filter(m => !MAIN_NAV_ROUTE_ORDER.includes(m.route as any));
-	return [...ordered, ...leftovers];
+	const byRoute = new Map(moduleRegistry.getAllModules().map((module) => [module.route, module]));
+	return MAIN_NAV_ROUTE_ORDER.map((route) => byRoute.get(route)).filter((module) => module !== undefined);
 });
 
 // 輔助功能：當前活動項目用（警示紀錄、首頁）
@@ -416,6 +501,7 @@ const setDropdownPosition = (
 	const rect = buttonEl.getBoundingClientRect();
 	styleRef.value = {
 		bottom: `${window.innerHeight - rect.top + 8}px`,
+		maxHeight: `${Math.max(0, rect.top - 16)}px`,
 		right: `${window.innerWidth - rect.right}px`
 	};
 };
@@ -463,10 +549,16 @@ const handleMouseEnter = () => {
 };
 
 const handleMouseLeave = () => {
-	// 若使用者選單或更多功能選單已打開，不自動收縮導航欄
-	if (showUserMenu.value || showMoreFunctionsMenu.value) return;
+	// 選單開啟或平台導覽進行中：保持展開（否則 shell.* 錨點不在 DOM）
+	if (
+		showUserMenu.value ||
+		showMoreFunctionsMenu.value ||
+		requestedMenu.value !== "none" ||
+		tourUiActive.value
+	) {
+		return;
+	}
 
-	// 延遲收縮，避免滑鼠移動時意外關閉（與動畫時長一致）
 	collapseTimer = setTimeout(() => {
 		isExpanded.value = false;
 	}, 300);
@@ -523,6 +615,7 @@ const handleLogout = async () => {
 };
 
 const handleClickOutside = (event: MouseEvent) => {
+	if (requestedMenu.value !== "none" || tourUiActive.value) return;
 	const target = event.target as HTMLElement;
 	const isInsideUserMenu =
 		target.closest("[data-user-menu]") || target.closest("[data-user-dropdown]");
@@ -533,11 +626,56 @@ const handleClickOutside = (event: MouseEvent) => {
 	if (!isInsideUserMenu) showUserMenu.value = false;
 	if (!isInsideMoreMenu) showMoreFunctionsMenu.value = false;
 
-	// 如果點擊在導航欄外部，收縮導航欄
 	if (!isInsideNav && isExpanded.value) {
 		isExpanded.value = false;
 	}
 };
+
+const handleReopenSetupTour = async () => {
+	if (isReopeningSetupTour.value) return;
+	isReopeningSetupTour.value = true;
+	try {
+		closeAllMenus();
+		await reopenWizard();
+	} finally {
+		isReopeningSetupTour.value = false;
+	}
+};
+
+watch(
+	tourUiActive,
+	(active) => {
+		if (active) isExpanded.value = true;
+	},
+	{ immediate: true },
+);
+
+watch(
+	requestedMenu,
+	async (menu) => {
+		if (menu === "none") {
+			closeAllMenus();
+			return;
+		}
+		isExpanded.value = true;
+		await nextTick();
+		if (menu === "overview") {
+			showMoreFunctionsMenu.value = true;
+			showUserMenu.value = false;
+		} else if (menu === "settings") {
+			showUserMenu.value = true;
+			showMoreFunctionsMenu.value = false;
+		}
+		await nextTick();
+		setDropdownPosition(userMenuButtonRef.value, showUserMenu.value, userMenuStyle);
+		setDropdownPosition(
+			moreFunctionsButtonRef.value,
+			showMoreFunctionsMenu.value,
+			moreFunctionsMenuStyle
+		);
+	},
+	{ immediate: true }
+);
 
 // 生命週期
 onMounted(() => {

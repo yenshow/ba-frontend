@@ -66,7 +66,7 @@ import TimeRangePicker from "~/components/common/TimeRangePicker.vue";
 import OperationalEventListSection from "~/components/operationalEvents/OperationalEventListSection.vue";
 import { useDataLoader } from "~/composables/monitoring/useDataLoader";
 import { logger } from "~/utils/logger";
-import { exportCsv } from "~/utils/csvExport";
+import { exportTabular } from "~/utils/csvExport";
 import { formatDateTime, getTimeRangeUTC } from "~/utils/dateUtils";
 
 const pageLogger = logger.createLogger("operational-log");
@@ -199,7 +199,7 @@ const handleExport = async () => {
 			設備ID: e.device_id == null ? "" : String(e.device_id),
 			操作者: getOperationalActorLabel(e)
 		}));
-		exportCsv(headers, rows, "operational-events.csv");
+		exportTabular(headers, rows, "operational-events.csv");
 		toast.success(`已匯出 ${result.events.length} 筆營運事件`, 3000);
 	} catch (error) {
 		pageLogger.warn("匯出營運事件失敗", error);

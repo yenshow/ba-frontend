@@ -21,6 +21,8 @@ export const TOAST = {
 	SETTINGS_SAVED: "設定已儲存",
 	SETTINGS_UPLOAD_SUCCESS: "檔案上傳成功",
 	SETTINGS_RESET_DEFAULT: "設定已重設為預設值",
+	SETUP_WIZARD_COMPLETED: "已完成平台導覽",
+	SETUP_WIZARD_SKIPPED: "可從「系統設定 → 平台導覽」再看",
 	ADMIN_ONLY_RUNTIME_CONFIG: "僅管理員可儲存營運設定",
 	ADMIN_ONLY_RECORD_EXPORT: "僅管理員可儲存",
 	ADMIN_ONLY_EXTERNAL_DB: "僅管理員可設定",

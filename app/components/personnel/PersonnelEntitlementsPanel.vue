@@ -90,7 +90,10 @@
 				:aria-busy="syncJob.status !== 'completed'"
 			>
 				<p class="font-medium">設備同步：{{ syncStatusLabel }}</p>
-				<p class="mt-1 text-xs text-white/65">
+				<p
+					v-if="syncJob.status === 'queued' || syncJob.status === 'running'"
+					class="mt-1 text-xs text-white/65"
+				>
 					進度 {{ syncProgress.completed }}/{{ syncProgress.total || "—" }}
 					<span v-if="syncJob.progress?.waitMessage">
 						· {{ syncJob.progress.waitMessage }}
@@ -193,10 +196,10 @@ const credentialChips = computed(() => {
 
 const syncProgress = computed(() => {
 	const p = syncJob.value?.progress
-	return {
-		completed: Number(p?.completed) || 0,
-		total: Number(p?.total) || 0,
-	}
+	const completed = Math.max(0, Number(p?.completed) || 0)
+	const totalRaw = Math.max(0, Number(p?.total) || 0)
+	const total = totalRaw > 0 ? Math.max(totalRaw, completed) : completed
+	return { completed, total }
 })
 
 const getSyncIssuesCount = (job: SyncLocationJob) =>
@@ -216,8 +219,11 @@ const formatStage = (stage: string) => {
 	const map: Record<string, string> = {
 		plates: "車牌",
 		access: "門禁",
+		person: "人員",
 		face: "人臉",
 		card: "卡號",
+		userInfo: "帳號",
+		fingerprint: "指紋",
 	}
 	return map[stage] || stage
 }

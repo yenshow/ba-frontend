@@ -22,14 +22,21 @@ import {
 	normalizeScheduleDay,
 	normalizeScheduleFreq,
 	RECORD_EXPORT_DEFAULT_EXPORT_TIME,
+	RECORD_EXPORT_DEFAULT_INTERVAL_SECONDS,
+	RECORD_EXPORT_INTERVAL_UNIT_OPTIONS,
+	RECORD_EXPORT_MAX_INTERVAL_SECONDS,
+	RECORD_EXPORT_MIN_INTERVAL_SECONDS,
 	columnDelimiterFromInput,
 	columnDelimiterToInput,
+	joinExportIntervalSeconds,
 	resolveColumnDelimiterForSave,
 	resolveDefaultColumnDelimiter,
 	resolveExportMode,
 	SCHEDULE_FREQ_OPTIONS,
+	splitExportInterval,
 	toDropdownOptions,
 	eventTypeLabel,
+	type RecordExportIntervalUnit,
 	type ScheduleFreq,
 } from "~/utils/externalIntegration"
 import { formatExportSchedulePreview } from "~/utils/exportSchedulePreview"
@@ -60,11 +67,13 @@ type RuleRecord = {
 	timeFormat?: string
 	outputFormat: "csv" | "txt"
 	columnDelimiter?: string
+	includeHeader?: boolean
 	storageType: "local" | "sftp"
 	localDir?: string
 	exportTime: string
 	scheduleFreq?: ScheduleFreq | string
 	scheduleDay?: number | null
+	exportIntervalSeconds?: number | null
 	groupIds?: number[]
 	filter?: Record<string, unknown>
 	sftp?: { host?: string; port?: number; username?: string; remoteDir?: string }
@@ -93,12 +102,15 @@ type RuleDialogForm = {
 	timeFormat: string
 	outputFormat: "csv" | "txt"
 	columnDelimiter?: string
+	includeHeader: boolean
 	storageType: "local" | "sftp"
 	localDir: string
 	sftp: { host: string; port: string; username: string; password: string; remoteDir: string }
 	exportTime: string
 	scheduleFreq: ScheduleFreq
 	scheduleDay: string
+	exportIntervalValue: string
+	exportIntervalUnit: RecordExportIntervalUnit
 	groupIds: number[]
 	deviceIdsText: string
 	locationIdsText: string
@@ -118,12 +130,15 @@ const createEmptyForm = (): RuleDialogForm => ({
 	timeFormat: "HHmmss",
 	outputFormat: "csv",
 	columnDelimiter: resolveDefaultColumnDelimiter("csv"),
+	includeHeader: true,
 	storageType: "local",
 	localDir: "",
 	sftp: { host: "", port: "22", username: "", password: "", remoteDir: "" },
 	exportTime: RECORD_EXPORT_DEFAULT_EXPORT_TIME,
 	scheduleFreq: "daily",
 	scheduleDay: "5",
+	exportIntervalValue: String(RECORD_EXPORT_DEFAULT_INTERVAL_SECONDS / 60),
+	exportIntervalUnit: "minutes",
 	groupIds: [],
 	deviceIdsText: "",
 	locationIdsText: "",
@@ -195,21 +210,49 @@ export const useRecordExportRulesForm = () => {
 	const groupFilterRequired = computed(() => isGroupFilterRequired(filterSchema.value))
 	const exportMode = computed(() => resolveExportMode(filterSchema.value))
 	const scheduleFreqOptions = toDropdownOptions(SCHEDULE_FREQ_OPTIONS)
+	const exportIntervalUnitOptions = toDropdownOptions(RECORD_EXPORT_INTERVAL_UNIT_OPTIONS)
 	const showWeekday = computed(() => dialog.form.scheduleFreq === "weekly")
 	const showMonthDay = computed(() => dialog.form.scheduleFreq === "monthly")
+	const showInterval = computed(() => dialog.form.scheduleFreq === "interval")
+	const showExportTime = computed(() => dialog.form.scheduleFreq !== "interval")
 
-	const ruleSchedulePreview = (rule: { scheduleFreq?: unknown }) =>
+	const resolvedExportIntervalSeconds = computed(() =>
+		joinExportIntervalSeconds(dialog.form.exportIntervalValue, dialog.form.exportIntervalUnit),
+	)
+
+	const exportIntervalInputAttrs = computed(() =>
+		dialog.form.exportIntervalUnit === "hours"
+			? {
+					min: Math.ceil(RECORD_EXPORT_MIN_INTERVAL_SECONDS / 3600),
+					max: RECORD_EXPORT_MAX_INTERVAL_SECONDS / 3600,
+				}
+			: {
+					min: Math.ceil(RECORD_EXPORT_MIN_INTERVAL_SECONDS / 60),
+					max: RECORD_EXPORT_MAX_INTERVAL_SECONDS / 60,
+				},
+	)
+
+	const ruleSchedulePreview = (rule: {
+		scheduleFreq?: unknown
+		exportIntervalSeconds?: unknown
+	}) =>
 		formatExportSchedulePreview(rule)
 
 	const dialogSchedulePreview = computed(() =>
-		ruleSchedulePreview({ scheduleFreq: dialog.form.scheduleFreq }),
+		ruleSchedulePreview({
+			scheduleFreq: dialog.form.scheduleFreq,
+			exportIntervalSeconds:
+				resolvedExportIntervalSeconds.value ?? RECORD_EXPORT_DEFAULT_INTERVAL_SECONDS,
+		}),
 	)
 
 	const handleScheduleFreqChanged = () => {
 		const freq = normalizeScheduleFreq(dialog.form.scheduleFreq)
 		dialog.form.scheduleFreq = freq
-		if (freq !== "daily" && !normalizeScheduleDay(freq, dialog.form.scheduleDay)) {
-			dialog.form.scheduleDay = "5"
+		if (freq === "weekly" || freq === "monthly") {
+			if (!normalizeScheduleDay(freq, dialog.form.scheduleDay)) {
+				dialog.form.scheduleDay = freq === "monthly" ? "1" : "5"
+			}
 		}
 	}
 
@@ -220,6 +263,12 @@ export const useRecordExportRulesForm = () => {
 			headerLabel: field.required ? field.label : "",
 			format: field.requiresFormat ? getDefaultFormatForField(field) : "",
 		}
+	}
+
+	/** 供表單 v-model：保證 fieldConfigs[key] 存在，避免開啟／切換類型時讀到 undefined */
+	const fieldConfigOf = (field: ExportFieldCatalogItem): FieldConfig => {
+		ensureRuleField(field)
+		return dialog.form.fieldConfigs[field.key]!
 	}
 
 	const initAllFieldConfigs = (enabledKeys?: Set<string>) => {
@@ -316,6 +365,7 @@ export const useRecordExportRulesForm = () => {
 		dialog.form.columnDelimiter =
 			full.columnDelimiter ??
 			resolveDefaultColumnDelimiter(full.outputFormat || "csv")
+		dialog.form.includeHeader = full.includeHeader !== false
 		dialog.form.storageType = full.storageType || "local"
 		dialog.form.localDir = full.localDir || ""
 		dialog.form.exportTime =
@@ -323,6 +373,11 @@ export const useRecordExportRulesForm = () => {
 		dialog.form.scheduleFreq = normalizeScheduleFreq(full.scheduleFreq)
 		const day = normalizeScheduleDay(dialog.form.scheduleFreq, full.scheduleDay)
 		dialog.form.scheduleDay = String(day ?? 5)
+		const interval = splitExportInterval(
+			full.exportIntervalSeconds ?? RECORD_EXPORT_DEFAULT_INTERVAL_SECONDS,
+		)
+		dialog.form.exportIntervalValue = interval.value
+		dialog.form.exportIntervalUnit = interval.unit
 		const filter = full.filter || {}
 		dialog.form.groupIds = Array.isArray(full.groupIds)
 			? full.groupIds
@@ -460,6 +515,17 @@ export const useRecordExportRulesForm = () => {
 			isSaving.value = true
 			const filter = buildFilterPayloadFromForm(filterSchema.value, dialog.form)
 			const scheduleFreq = normalizeScheduleFreq(dialog.form.scheduleFreq)
+			const exportIntervalSeconds =
+				scheduleFreq === "interval"
+					? joinExportIntervalSeconds(
+							dialog.form.exportIntervalValue,
+							dialog.form.exportIntervalUnit,
+						)
+					: null
+			if (scheduleFreq === "interval" && exportIntervalSeconds == null) {
+				saveError.value = "請設定有效的轉存間隔（1 分鐘～24 小時）"
+				return
+			}
 			const body = {
 				eventType: dialog.form.eventType,
 				name: dialog.form.name,
@@ -471,6 +537,7 @@ export const useRecordExportRulesForm = () => {
 					dialog.form.outputFormat,
 					dialog.form.columnDelimiter,
 				),
+				includeHeader: dialog.form.includeHeader,
 				storageType: dialog.form.storageType,
 				localDir: dialog.form.storageType === "local" ? dialog.form.localDir : "",
 				sftp:
@@ -483,9 +550,13 @@ export const useRecordExportRulesForm = () => {
 								remoteDir: dialog.form.sftp.remoteDir,
 							}
 						: null,
-				exportTime: dialog.form.exportTime,
+				exportTime:
+					scheduleFreq === "interval"
+						? RECORD_EXPORT_DEFAULT_EXPORT_TIME
+						: dialog.form.exportTime,
 				scheduleFreq,
 				scheduleDay: normalizeScheduleDay(scheduleFreq, dialog.form.scheduleDay),
+				exportIntervalSeconds,
 				filter,
 				fields: buildFieldsPayload(),
 			}
@@ -546,12 +617,17 @@ export const useRecordExportRulesForm = () => {
 		groupFilterRequired,
 		exportMode,
 		scheduleFreqOptions,
+		exportIntervalUnitOptions,
 		showWeekday,
 		showMonthDay,
+		showInterval,
+		showExportTime,
+		exportIntervalInputAttrs,
 		ruleSchedulePreview,
 		dialogSchedulePreview,
 		handleScheduleFreqChanged,
 		eventTypeLabel,
+		fieldConfigOf,
 		handleToggleField,
 		draggingFieldKey,
 		dragOverFieldKey,

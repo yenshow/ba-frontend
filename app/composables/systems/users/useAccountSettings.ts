@@ -33,7 +33,9 @@ export const useAccountSettings = () => {
 	const userApi = useUserApi()
 	const toast = useToast()
 
-	const roleLabel = computed(() => getUserRoleLabel(user.value?.role))
+	const roleLabel = computed(() =>
+		getUserRoleLabel(user.value?.role, user.value?.username),
+	)
 	const statusLabel = computed(() => (user.value?.status ? STATUS_LABELS[user.value.status] : "—"))
 
 	const form = reactive({

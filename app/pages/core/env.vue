@@ -3,7 +3,7 @@
 		<header class="flex flex-wrap items-end justify-between gap-4 2xl:gap-6">
 			<div class="space-y-2 2xl:space-y-4">
 				<h1 class="page-title">環境設定</h1>
-				<p class="page-subtitle">管理平台備份排程、ISAPI 設備校時與門禁資料匯出設定。</p>
+				<p class="page-subtitle">管理平台備份排程、ISAPI 設備校時、跑馬燈與門禁資料匯出設定。</p>
 			</div>
 		</header>
 
