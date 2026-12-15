@@ -65,7 +65,13 @@ export const useLocationDeviceManageDialog = (params: {
 		return engine.isLocationCurrentlySyncing(id)
 	})
 
+	const hasMemberChanges = computed(() => {
+		const id = unref(params.locationId)
+		return id != null && Boolean(unref(params.syncEngine)?.hasLocationMemberChanges(id))
+	})
+
 	const isSyncButtonDisabled = computed(() => {
+		if (hasMemberChanges.value) return true
 		const id = unref(params.locationId)
 		const engine = unref(params.syncEngine)
 		if (id == null || !engine) return true
@@ -133,6 +139,7 @@ export const useLocationDeviceManageDialog = (params: {
 		syncOverlayProgress,
 		isCurrentlySyncing,
 		isSyncButtonDisabled,
+		hasMemberChanges,
 		isLoadingMembersPanel,
 		showWarningsDialog,
 		syncWarnings,

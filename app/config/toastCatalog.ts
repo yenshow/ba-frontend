@@ -49,7 +49,7 @@ export const TOAST = {
 	ZONES_SAVED: (count: number) => `已儲存 ${count} 個區域`,
 	ZONE_PARTIAL_SAVE_FAILED: (failed: number, total: number) =>
 		`部分區域儲存失敗（${failed}/${total}）`,
-	LOCATION_REMOVED_FROM_LIST: "已從清單移除此地點",
+
 	VIEW_CATEGORY_NAME_REQUIRED: "請先輸入檢視分類名稱",
 	VIEW_CATEGORY_NAME_BLANK: "分類名稱不可為空白",
 	INTERCOM_FLOOR_NAME_REQUIRED: "請先輸入樓層名稱",

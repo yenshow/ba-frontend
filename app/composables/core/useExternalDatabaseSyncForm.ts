@@ -1,5 +1,5 @@
+import { stableStringify } from "~/utils/stableStringify"
 import { resolveFormApiError } from "~/utils/apiError"
-import type { ConfirmDialogConfig } from "~/composables/core/useConfirmDialog"
 import { TOAST } from "~/config/toastCatalog"
 import { useApiBase } from "~/composables/core/useApiBase"
 import { useAdminOnly } from "~/composables/core/useAuth"
@@ -112,6 +112,8 @@ export const useExternalDatabaseSyncForm = () => {
 	const configs = ref<SyncConfig[]>([])
 	const isLoading = ref(true)
 	const isSaving = ref(false)
+	const isPreparingDialog = ref(false)
+	const initialDraft = ref<string | null>(null)
 	const isTesting = ref(false)
 	const isDeletingEventType = ref<string | null>(null)
 	const loadError = ref<string | null>(null)
@@ -128,7 +130,9 @@ export const useExternalDatabaseSyncForm = () => {
 	})
 
 	const formDisabled = computed(() => isLoading.value || !canAdmin.value)
-	const dialogBusy = computed(() => !canAdmin.value || isSaving.value)
+	const dialogBusy = computed(() => !canAdmin.value || isSaving.value || isPreparingDialog.value)
+	const draftSnapshot = () => stableStringify([dialog.form, fieldOrderKeys.value])
+	const hasUnsavedChanges = computed(() => dialog.open && initialDraft.value !== null && initialDraft.value !== draftSnapshot())
 	watch(() => dialog.open, () => { saveError.value = null })
 	const actionLabel = "新增設定"
 
@@ -308,9 +312,16 @@ export const useExternalDatabaseSyncForm = () => {
 		dialog.form = createEmptyForm()
 		dialog.form.eventType = createEventTypeOptions.value[0]?.value ?? "access_control"
 		resetDialogCatalog()
+		initialDraft.value = null
+		isPreparingDialog.value = true
 		dialog.open = true
-		await loadFieldsForEventType(dialog.form.eventType)
-		dialog.form.grain = normalizeGrainBySchema(currentFilterSchema.value, undefined)
+		try {
+			await loadFieldsForEventType(dialog.form.eventType)
+			dialog.form.grain = normalizeGrainBySchema(currentFilterSchema.value, undefined)
+			initialDraft.value = draftSnapshot()
+		} finally {
+			isPreparingDialog.value = false
+		}
 	}
 
 	const handleEdit = async (cfg: SyncConfig) => {
@@ -321,9 +332,16 @@ export const useExternalDatabaseSyncForm = () => {
 		dialog.mode = "edit"
 		dialog.form = createEmptyForm()
 		resetDialogCatalog()
+		initialDraft.value = null
+		isPreparingDialog.value = true
 		dialog.open = true
-		await loadFieldsForEventType(cfg.eventType)
-		applyConfigToDialog(cfg)
+		try {
+			await loadFieldsForEventType(cfg.eventType)
+			applyConfigToDialog(cfg)
+			initialDraft.value = draftSnapshot()
+		} finally {
+			isPreparingDialog.value = false
+		}
 	}
 
 	const handleDialogEventTypeChanged = async () => {
@@ -333,6 +351,7 @@ export const useExternalDatabaseSyncForm = () => {
 	}
 
 	const handleCloseDialog = () => {
+		if (isSaving.value || isPreparingDialog.value) return
 		dialog.open = false
 	}
 
@@ -384,27 +403,10 @@ export const useExternalDatabaseSyncForm = () => {
 		return null
 	}
 
-	const openSaveConfirmDialog = (show: (config: ConfirmDialogConfig) => void) => {
-		saveError.value = null
-		const validationError = validateDialogForSave()
-		if (validationError) {
-			saveError.value = validationError
-			return
-		}
-		const label = eventTypeLabel(dialog.form.eventType)
-		const isCreate = dialog.mode === "create"
-		show({
-			title: isCreate ? "確認新增" : "確認儲存",
-			message: isCreate
-				? `確定要新增「${label}」的資料庫對接設定嗎？`
-				: `確定要儲存「${label}」的資料庫對接設定嗎？`,
-			type: "warning",
-			confirmText: "儲存",
-		})
-	}
-
 	const handleSave = async () => {
 		if (dialogBusy.value || !dialog.open) return
+		saveError.value = validateDialogForSave()
+		if (saveError.value) return
 		isSaving.value = true
 		try {
 			const mappings = buildMappingsPayload()
@@ -515,8 +517,9 @@ export const useExternalDatabaseSyncForm = () => {
 		handleCreate,
 		handleEdit,
 		handleCloseDialog,
+		hasUnsavedChanges,
+		isPreparingDialog,
 		handleTestConnection,
-		openSaveConfirmDialog,
 		handleSave,
 		handleDelete,
 	}

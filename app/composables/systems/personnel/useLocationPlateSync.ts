@@ -1,3 +1,4 @@
+import { stableStringify } from "~/utils/stableStringify"
 import { TOAST } from "~/config/toastCatalog"
 import { computed, reactive, ref, type Ref } from "vue"
 import type { LocationLicensePlateRow, Person, SyncWarning } from "~/types/personnel"
@@ -276,6 +277,8 @@ export const useLocationPlateSync = (params: {
 	const isSavingPlate = ref(false)
 	const plateForm = ref<IsapiPlateFormModel>(createDefaultIsapiPlateForm())
 	const plateFormError = ref("")
+	const plateSnapshot = ref("")
+	const hasPlateChanges = computed(() => showPlateForm.value && plateSnapshot.value !== stableStringify(plateForm.value))
 	const editingPlateRow = ref<LocationLicensePlateRow | null>(null)
 	const editingTemporaryRow = ref<LocationTemporaryLicensePlate | null>(null)
 	const personBindOptions = ref<Array<{ value: string; label: string }>>([])
@@ -328,6 +331,7 @@ export const useLocationPlateSync = (params: {
 			plateFormMode.value = "add"
 			plateForm.value = createDefaultIsapiPlateForm(addBindMode)
 		}
+		plateSnapshot.value = stableStringify(plateForm.value)
 		showPlateForm.value = true
 		if (locationId != null && plateForm.value.bindMode === "bound") {
 			await loadPersonBindOptions(locationId)
@@ -516,6 +520,7 @@ export const useLocationPlateSync = (params: {
 		isSavingPlate,
 		plateForm,
 		plateFormError,
+		hasPlateChanges,
 		personBindOptions,
 		isLoadingPersonOptions,
 		openPlateForm,

@@ -117,6 +117,7 @@
 		:message="confirmDialogConfig.message"
 		:details="confirmDialogConfig.details"
 		:type="confirmDialogConfig.type"
+		:confirm-text="confirmDialogConfig.confirmText"
 		@confirm="
 			confirmAction === 'delete'
 				? handleConfirmDelete()

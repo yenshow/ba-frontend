@@ -1,5 +1,5 @@
+import { stableStringify } from "~/utils/stableStringify"
 import { resolveFormApiError } from "~/utils/apiError"
-import type { ConfirmDialogConfig } from "~/composables/core/useConfirmDialog"
 import { TOAST } from "~/config/toastCatalog"
 import { useApiBase } from "~/composables/core/useApiBase"
 import { useAdminOnly } from "~/composables/core/useAuth"
@@ -164,6 +164,8 @@ export const useRecordExportRulesForm = () => {
 	const filterSchema = ref<ExportFilterSchema | null>(null)
 	const isLoading = ref(true)
 	const isSaving = ref(false)
+	const isPreparingDialog = ref(false)
+	const initialDraft = ref<string | null>(null)
 	const loadError = ref<string | null>(null)
 	const saveError = ref<string | null>(null)
 	const isDeletingId = ref<number | null>(null)
@@ -174,7 +176,9 @@ export const useRecordExportRulesForm = () => {
 		form: createEmptyForm(),
 	})
 
-	const dialogBusy = computed(() => !canAdmin.value || isSaving.value)
+	const dialogBusy = computed(() => !canAdmin.value || isSaving.value || isPreparingDialog.value)
+	const draftSnapshot = () => stableStringify([dialog.form, fieldOrderKeys.value])
+	const hasUnsavedChanges = computed(() => dialog.open && initialDraft.value !== null && initialDraft.value !== draftSnapshot())
 	const formDisabled = computed(() => isLoading.value || !canAdmin.value)
 	watch(() => dialog.open, () => { saveError.value = null })
 	const actionLabel = "新增規則"
@@ -421,19 +425,33 @@ export const useRecordExportRulesForm = () => {
 	const handleCreate = async () => {
 		dialog.mode = "create"
 		resetDialogForm()
+		initialDraft.value = null
+		isPreparingDialog.value = true
 		dialog.open = true
-		await loadFieldsForEventType(dialog.form.eventType)
-		dialog.form.grain = normalizeGrainBySchema(filterSchema.value, undefined)
-		await refreshGroupTree()
+		try {
+			await loadFieldsForEventType(dialog.form.eventType)
+			dialog.form.grain = normalizeGrainBySchema(filterSchema.value, undefined)
+			await refreshGroupTree()
+			initialDraft.value = draftSnapshot()
+		} finally {
+			isPreparingDialog.value = false
+		}
 	}
 
 	const handleEdit = async (rule: RuleRecord) => {
 		dialog.mode = "edit"
 		resetDialogForm()
+		initialDraft.value = null
+		isPreparingDialog.value = true
 		dialog.open = true
-		await loadFieldsForEventType(rule.eventType || "access_control")
-		await refreshGroupTree()
-		applyRuleToDialog(rule)
+		try {
+			await loadFieldsForEventType(rule.eventType || "access_control")
+			await refreshGroupTree()
+			applyRuleToDialog(rule)
+			initialDraft.value = draftSnapshot()
+		} finally {
+			isPreparingDialog.value = false
+		}
 	}
 
 	const handleEventTypeChanged = async () => {
@@ -444,6 +462,7 @@ export const useRecordExportRulesForm = () => {
 	}
 
 	const handleCloseDialog = () => {
+		if (isSaving.value || isPreparingDialog.value) return
 		dialog.open = false
 	}
 
@@ -473,27 +492,10 @@ export const useRecordExportRulesForm = () => {
 		return null
 	}
 
-	const openSaveConfirmDialog = (show: (config: ConfirmDialogConfig) => void) => {
-		saveError.value = null
-		const validationError = validateDialogForSave()
-		if (validationError) {
-			saveError.value = validationError
-			return
-		}
-		const name = dialog.form.name.trim() || eventTypeLabel(dialog.form.eventType)
-		const isCreate = dialog.mode === "create"
-		show({
-			title: isCreate ? "確認新增" : "確認儲存",
-			message: isCreate
-				? `確定要新增規則「${name}」嗎？`
-				: `確定要儲存規則「${name}」的變更嗎？`,
-			type: "warning",
-			confirmText: "儲存",
-		})
-	}
-
 	const handleSaveDialog = async () => {
 		if (dialogBusy.value || !dialog.open) return
+		saveError.value = validateDialogForSave()
+		if (saveError.value) return
 		try {
 			isSaving.value = true
 			const filter = buildFilterPayloadFromForm(filterSchema.value, dialog.form)
@@ -625,7 +627,8 @@ export const useRecordExportRulesForm = () => {
 		handleEdit,
 		handleEventTypeChanged,
 		handleCloseDialog,
-		openSaveConfirmDialog,
+		hasUnsavedChanges,
+		isPreparingDialog,
 		handleSaveDialog,
 		handleDelete,
 	}

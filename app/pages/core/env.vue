@@ -32,8 +32,16 @@
 					</button>
 				</div>
 
-				<ExternalDatabaseSyncSection ref="dbSectionRef" v-show="activeTab === 'database'" />
-				<RecordExportRulesSection ref="exportSectionRef" v-show="activeTab === 'export'" />
+				<KeepAlive>
+					<ExternalDatabaseSyncSection
+						v-if="activeTab === 'database'"
+						ref="dbSectionRef"
+					/>
+					<RecordExportRulesSection
+						v-else
+						ref="exportSectionRef"
+					/>
+				</KeepAlive>
 			</section>
 		</div>
 	</div>

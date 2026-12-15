@@ -70,39 +70,3 @@ export const parsePersonGroupIdFromForm = (
 	if (!Number.isFinite(id)) return { ok: false }
 	return { ok: true, personGroupId: Math.trunc(id) }
 }
-
-// --- 群組刪除確認文案 ---
-
-type DeleteConfirm = {
-	title: string
-	message: string
-	details: string
-	type: "danger"
-}
-
-export const buildDeletePersonnelMainGroupConfirmCopy = (
-	name: string,
-	childCount: number
-): DeleteConfirm => {
-	const label = name.trim() || "未命名"
-	const childHint =
-		childCount > 0
-			? `將一併刪除 ${childCount} 個子群組。`
-			: "此主群組下尚無子群組。"
-	return {
-		title: "確認刪除",
-		message: `確定要刪除主群組「${label}」嗎？`,
-		details: `${childHint}若主群組或子群組內尚有人員，將無法刪除。此操作無法復原。`,
-		type: "danger",
-	}
-}
-
-export const buildDeletePersonnelChildGroupConfirmCopy = (name: string): DeleteConfirm => {
-	const label = name.trim() || "未命名"
-	return {
-		title: "確認刪除",
-		message: `確定要刪除子群組「${label}」嗎？`,
-		details: "若子群組內尚有人員，將無法刪除。此操作無法復原。",
-		type: "danger",
-	}
-}

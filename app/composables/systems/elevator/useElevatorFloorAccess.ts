@@ -27,6 +27,11 @@ export const useElevatorFloorAccess = (params: {
 	const isApplying = ref(false)
 	const errorText = ref<string | null>(null)
 	const checkedByFloor = reactive<Record<number, Set<number>>>({})
+	const hasFloorChanges = computed(() => floors.value.some((floor) => {
+		const saved = new Set((floor.personIds ?? []).map(Number).filter((id) => Number.isFinite(id) && id > 0))
+		const current = checkedByFloor[floor.index] ?? new Set<number>()
+		return saved.size !== current.size || [...current].some((id) => !saved.has(id))
+	}))
 	const selectedPersonIdSet = ref<Set<number>>(new Set())
 
 	const syncCheckedFromFloors = (slots: ElevatorFloorAccessSlot[]) => {
@@ -189,6 +194,7 @@ export const useElevatorFloorAccess = (params: {
 	return {
 		floors,
 		defaultsApplied,
+		hasFloorChanges,
 		candidatesQuery,
 		isLoading,
 		isApplying,

@@ -10,26 +10,30 @@
 			loading-min-height-class="min-h-[180px]"
 			empty-min-height-class="min-h-[180px]"
 		>
-			<div class="space-y-3 min-h-[172px]">
+			<div class="min-h-[172px] space-y-3">
 				<div
 					v-for="r in rules"
 					:key="r.id"
-					class="flex flex-wrap items-center gap-3 rounded-xl border border-white/15 bg-black/20 p-4"
+					class="flex flex-col gap-3 rounded-xl border border-white/15 bg-black/20 p-4 sm:flex-row sm:items-center sm:justify-between"
 				>
-					<p class="text-base font-semibold text-white/90">{{ r.name }}</p>
-					<span
-						class="rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-sm text-white/70"
-					>
-						{{ eventTypeLabel(r.eventType || "access_control") }}
-					</span>
-					<span
-						class="rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-sm text-white/70"
-					>
-						{{ r.outputFormat.toUpperCase() }} / {{ r.storageType.toUpperCase() }}
-					</span>
-					<span class="text-sm text-white/50"> 資料區間 {{ ruleSchedulePreview(r).window }} </span>
+					<div class="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+						<p class="text-base font-semibold text-white/90">{{ r.name }}</p>
+						<span
+							class="rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-sm text-white/70"
+						>
+							{{ eventTypeLabel(r.eventType || "access_control") }}
+						</span>
+						<span
+							class="rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-sm text-white/70"
+						>
+							{{ r.outputFormat.toUpperCase() }} / {{ r.storageType.toUpperCase() }}
+						</span>
+						<span class="text-sm text-white/50">
+							資料區間 {{ ruleSchedulePreview(r).window }}
+						</span>
+					</div>
 
-					<div class="ml-auto flex flex-wrap items-center gap-2">
+					<div class="flex shrink-0 items-center gap-2 self-end sm:self-auto">
 						<button
 							type="button"
 							class="rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-sm text-white/85 hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-50"
@@ -72,7 +76,7 @@
 								type="button"
 								class="cursor-pointer border-none bg-transparent text-[1.75rem] leading-none text-white transition-opacity hover:opacity-70"
 								aria-label="關閉"
-								@click="handleCloseDialog"
+								@click="requestCloseDialog"
 							>
 								&times;
 							</button>
@@ -82,7 +86,7 @@
 							{{ saveError }}
 						</p>
 
-						<form class="grid grid-cols-2 gap-4 2xl:gap-6" novalidate @submit.prevent="requestSaveDialog">
+						<form class="grid grid-cols-2 gap-4 2xl:gap-6" novalidate @submit.prevent="handleSaveDialog">
 							<label class="flex flex-col gap-2 text-base text-white/80" v-if="dialog.mode === 'create'">
 								<span>事件類型<span class="required-mark">*</span></span>
 								<FilterDropdown
@@ -479,7 +483,7 @@
 							<div class="col-span-2 flex flex-col gap-2">
 								<p class="text-sm font-medium text-white/85 2xl:text-base">輸出欄位</p>
 								<p class="text-xs text-white/50 2xl:text-sm">
-									勾選要輸出的欄位；「空白欄」無資料、值為空，請把第三方欄位名改成預留欄名稱。拖曳左側握把可調整輸出順序。
+									勾選要輸出的欄位；「空白欄」無資料、值為 -，請把第三方欄位名改成預留欄名稱。拖曳左側握把可調整輸出順序。
 								</p>
 								<div class="w-full overflow-hidden rounded-xl border border-white/10">
 									<div
@@ -565,7 +569,7 @@
 							</div>
 
 							<footer class="col-span-2 mt-2 flex gap-3 2xl:gap-4">
-								<button type="button" class="btn-secondary" @click="handleCloseDialog">取消</button>
+								<button type="button" class="btn-secondary" @click="requestCloseDialog">取消</button>
 								<div class="flex-1"></div>
 								<button
 									type="submit"
@@ -592,13 +596,16 @@
 			@confirm="handleConfirmDialog"
 		/>
 	</div>
+	<UnsavedRouteGuard :dirty="hasUnsavedChanges" :saving="isSaving" />
 </template>
 
 <script setup lang="ts">
 import AsyncPanel from "~/components/common/AsyncPanel.vue"
+import UnsavedRouteGuard from "~/components/common/UnsavedRouteGuard.vue"
 import ConfirmDialog from "~/components/common/ConfirmDialog.vue"
 import FilterDropdown from "~/components/common/FilterDropdown.vue"
 import PersonnelGroupPicker from "~/components/common/PersonnelGroupPicker.vue"
+import { FORM_UNSAVED_CLOSE_CONFIRM } from "~/utils/formDialog"
 import { useConfirmDialog } from "~/composables/core/useConfirmDialog"
 import { useRecordExportRulesForm } from "~/composables/core/useRecordExportRulesForm"
 import {
@@ -627,7 +634,7 @@ type RuleListItem = {
 const confirmDialog = useConfirmDialog()
 const showConfirmDialog = confirmDialog.showDialog
 const confirmDialogConfig = confirmDialog.config
-const confirmAction = ref<"delete" | "save">("delete")
+const confirmAction = ref<"delete" | "close">("delete")
 const pendingDeleteRuleId = ref<number | null>(null)
 
 const {
@@ -677,16 +684,11 @@ const {
 	handleEdit,
 	handleEventTypeChanged,
 	handleCloseDialog,
-	openSaveConfirmDialog,
+	hasUnsavedChanges,
+	isPreparingDialog,
 	handleSaveDialog,
 	handleDelete,
 } = useRecordExportRulesForm()
-
-const requestSaveDialog = () => {
-	if (dialogBusy.value || showConfirmDialog.value) return
-	confirmAction.value = "save"
-	openSaveConfirmDialog(confirmDialog.show)
-}
 
 const saveErrorElement = ref<HTMLElement | null>(null)
 watch(saveError, (error) => {
@@ -697,17 +699,27 @@ const confirmDeleteRule = (rule: RuleListItem) => {
 	confirmAction.value = "delete"
 	pendingDeleteRuleId.value = rule.id
 	confirmDialog.show({
-		title: "確認刪除",
-		message: `確定要刪除規則「${rule.name}」嗎？`,
-		details: "此操作無法復原。",
+		title: "確認封存",
+		message: `確定要立即封存規則「${rule.name}」嗎？`,
+		details: "此規則將停止排程轉存。如需還原，請聯繫平台管理員。",
 		type: "danger",
-		confirmText: "刪除",
+		confirmText: "立即封存",
 	})
 }
 
+const requestCloseDialog = () => {
+	if (isSaving.value || isPreparingDialog.value) return
+	if (!hasUnsavedChanges.value) {
+		handleCloseDialog()
+		return
+	}
+	confirmAction.value = "close"
+	confirmDialog.show({ ...FORM_UNSAVED_CLOSE_CONFIRM, confirmText: "捨棄", cancelText: "繼續編輯" })
+}
+
 const handleConfirmDialog = async () => {
-	if (confirmAction.value === "save") {
-		await handleSaveDialog()
+	if (confirmAction.value === "close") {
+		handleCloseDialog()
 		return
 	}
 	const id = pendingDeleteRuleId.value

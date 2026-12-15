@@ -68,9 +68,11 @@
 		:sync-warnings="syncWarnings"
 		:sync-warning-type-label="syncWarningTypeLabel"
 	/>
+	<UnsavedRouteGuard ref="closeGuard" :dirty="modelValue && hasFloorChanges" :saving="modelValue && (isApplying || isUiLocked)" @close="emit('update:modelValue', false)" />
 </template>
 
 <script setup lang="ts">
+import UnsavedRouteGuard from "~/components/common/UnsavedRouteGuard.vue"
 import { computed, toRef, watch } from "vue"
 import type { Person } from "~/types/personnel"
 import ElevatorFloorGroupPanel from "~/components/elevator/ElevatorFloorGroupPanel.vue"
@@ -124,6 +126,7 @@ const {
 const {
 	floors,
 	defaultsApplied,
+	hasFloorChanges,
 	candidatesQuery,
 	isLoading,
 	isApplying,
@@ -158,7 +161,8 @@ const {
 	toast,
 })
 
-const handleClose = () => emit("update:modelValue", false)
+const closeGuard = ref<InstanceType<typeof UnsavedRouteGuard> | null>(null)
+const handleClose = () => closeGuard.value?.requestClose()
 
 const handleApplyFloorAccess = async () => {
 	const result = await applyFloorAccess()

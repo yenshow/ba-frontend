@@ -6,6 +6,7 @@ type DeleteConfirm = {
 	message: string
 	details: string
 	type: "danger" | "warning"
+	confirmText?: string
 }
 
 const systemTypeLabel = (systemType?: SystemType): string => {
@@ -37,7 +38,7 @@ export const buildDeleteLocationConfirmCopy = (args: {
 		return {
 			title: "確認刪除",
 			message: "確定要移除此地點的地圖系統嗎？",
-			details: "僅移除地圖系統關聯；環境／人流等非地圖系統不受影響。若此地點已無任何系統則會刪除整筆。",
+			details: "僅移除地圖系統關聯；環境／人流等非地圖系統不受影響。地點若無其他系統使用，將一併封存。確認後立即套用。",
 			type: "danger",
 		}
 	}
@@ -46,7 +47,8 @@ export const buildDeleteLocationConfirmCopy = (args: {
 		return {
 			title: "確認刪除",
 			message: "確定要刪除此地點嗎？",
-			details: "此操作將刪除此地點，且無法復原。",
+			details: "確認後立即套用。若地點沒有其他系統使用，將封存地點。",
+			confirmText: "立即移除",
 			type: "danger",
 		}
 	}
@@ -68,7 +70,7 @@ export const buildDeleteZoneConfirmCopy = (args: {
 			title: "確認刪除",
 			message: "確定要移除此區域的地圖系統嗎？",
 			details:
-				"僅移除此區域的地圖系統地點；環境／人流等非地圖系統不受影響。若區域已無任何地點則會刪除整個區域。",
+				"僅移除此區域的地圖系統地點；環境／人流等非地圖系統不受影響。區域若無任何地點，將一併封存。確認後立即套用。",
 			type: "danger",
 		}
 	}
@@ -77,7 +79,8 @@ export const buildDeleteZoneConfirmCopy = (args: {
 		return {
 			title: "確認刪除",
 			message: "確定要刪除此區域嗎？",
-			details: "此操作將刪除該區域的所有地點資料，且無法復原。",
+			details: "確認後立即套用。系統會依地點關聯決定卸除或封存的範圍。",
+			confirmText: "立即移除",
 			type: "danger",
 		}
 	}
@@ -87,7 +90,8 @@ export const buildDeleteZoneConfirmCopy = (args: {
 		message: "確定要刪除此區域嗎？",
 		details:
 			`此操作可能會「僅移除本系統（${systemTypeLabel(args.systemType)}）」在此區域的地點，` +
-			"或在此區域已無其他系統使用時刪除整個區域。此操作無法復原。",
+			"或在此區域已無其他系統使用時封存整個區域。確認後立即套用。",
+		confirmText: "立即移除",
 		type: "danger",
 	}
 }
@@ -134,11 +138,15 @@ export const VEHICLE_ACCESS_RESET_STATS_CONFIRM: DeleteConfirm = {
 export const buildDeletePlateConfirmCopy = (args: {
 	plateNumber: string
 	displayName?: string
+	kind: "bound" | "temporary"
 }): DeleteConfirm => ({
 	title: "確認刪除",
 	message: args.displayName
 		? `確定要刪除臨時車牌 ${args.plateNumber}（${args.displayName}）？`
 		: `確定要刪除車牌 ${args.plateNumber}？`,
-	details: "此操作無法復原。",
+	details: args.kind === "bound"
+		? "確認後立即從人員主檔移除此車牌，並觸發設備同步。"
+		: "確認後立即從此地點移除臨時車牌，並觸發設備同步。",
+	confirmText: "立即移除",
 	type: "danger",
 })

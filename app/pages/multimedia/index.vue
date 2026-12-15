@@ -475,6 +475,7 @@
 			</PageTabs>
 		</fieldset>
 
+		<UnsavedRouteGuard :dirty="hasUnsavedChanges" :saving="isSaving" />
 		<ConfirmDialog
 			v-model="showConfirmDialog"
 			:title="confirmDialogConfig.title"
@@ -489,8 +490,10 @@
 </template>
 
 <script setup lang="ts">
+import { stableStringify } from "~/utils/stableStringify"
 import { TOAST } from "~/config/toastCatalog"
 import PageTabs from "~/components/common/PageTabs.vue"
+import UnsavedRouteGuard from "~/components/common/UnsavedRouteGuard.vue"
 import ConfirmDialog from "~/components/common/ConfirmDialog.vue"
 import { useConfirmDialog } from "~/composables/core/useConfirmDialog"
 import { useToast } from "~/composables/core/useToast"
@@ -927,7 +930,7 @@ const handleUpload = async (file: File, onSuccess: (url: string) => void) => {
 		const res = await api.uploadMedia(file)
 		if (res?.file?.url) {
 			onSuccess(res.file.url)
-			toast.success(TOAST.MULTIMEDIA_UPLOAD_SUCCESS, 3000)
+			toast.success("檔案已上傳，儲存設定後套用", 3000)
 		}
 	} catch (err) {
 		handleError(err, "上傳失敗")
@@ -960,9 +963,13 @@ const loadSensorDevices = async () => {
 	}
 }
 
+const initialDraft = ref<string | null>(null)
+const hasUnsavedChanges = computed(() => initialDraft.value !== null && initialDraft.value !== stableStringify(draft))
+
 const loadSettings = async () => {
 	const res = await api.getSettings()
 	Object.assign(draft, res.settings)
+	initialDraft.value = stableStringify(draft)
 	draft.envDisplayParameters = [...FIXED_ENV_SKELETON_KEYS]
 }
 
@@ -984,6 +991,7 @@ const handleSave = async () => {
 		draft.envDisplayParameters = [...FIXED_ENV_SKELETON_KEYS]
 		const res = await api.updateSettings(draft)
 		Object.assign(draft, res.settings)
+		initialDraft.value = stableStringify(draft)
 		toast.success(TOAST.MULTIMEDIA_SAVED, 3000)
 	} catch (err) {
 		handleError(err, "儲存失敗")

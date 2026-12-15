@@ -6,7 +6,7 @@ export type ExportFieldCatalogItem = {
 	required?: boolean
 	requiresFormat?: boolean
 	formatKind?: ExportFormatKind
-	/** 無平台資料、匯出固定空字串；輸出表頭／第三方欄名由使用者自訂 */
+	/** 無平台資料、匯出固定 `-`；輸出表頭／第三方欄名由使用者自訂 */
 	constantEmpty?: boolean
 }
 

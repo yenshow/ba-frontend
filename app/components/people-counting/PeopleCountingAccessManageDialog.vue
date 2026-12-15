@@ -61,9 +61,11 @@
 		:sync-warnings="syncWarnings"
 		:sync-warning-type-label="syncWarningTypeLabel"
 	/>
+	<UnsavedRouteGuard ref="closeGuard" :dirty="modelValue && hasMemberChanges" :saving="modelValue && (isApplyingMembers || isUiLocked)" @close="emit('update:modelValue', false)" />
 </template>
 
 <script setup lang="ts">
+import UnsavedRouteGuard from "~/components/common/UnsavedRouteGuard.vue"
 import { computed, toRef } from "vue"
 import type { Person } from "~/types/personnel"
 import DeviceManageDialogShell from "~/components/personnel/device-sync/DeviceManageDialogShell.vue"
@@ -145,6 +147,7 @@ const {
 	syncOverlayProgress,
 	isCurrentlySyncing,
 	isSyncButtonDisabled,
+	hasMemberChanges,
 	isLoadingMembersPanel,
 } = useLocationDeviceManageDialog({
 	modelValue: toRef(props, "modelValue"),
@@ -152,7 +155,8 @@ const {
 	syncEngine: toRef(props, "accessSync"),
 })
 
-const handleClose = () => emit("update:modelValue", false)
+const closeGuard = ref<InstanceType<typeof UnsavedRouteGuard> | null>(null)
+const handleClose = () => closeGuard.value?.requestClose()
 
 const locationSyncRows = computed(() =>
 	props.locationId != null ? props.accessSync.getSyncStepRowsForLocation(props.locationId) : [],
@@ -189,6 +193,7 @@ const handleApplyMembers = async () => {
 }
 
 const handleSync = async () => {
+	if (hasMemberChanges.value) return
 	if (props.locationId == null) return
 	await syncOneLocation(props.locationId)
 	if (props.locationId != null) {

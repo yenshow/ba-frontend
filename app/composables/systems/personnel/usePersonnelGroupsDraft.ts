@@ -51,17 +51,6 @@ export const validatePersonnelGroupsDraftForSave = (
 	return null
 }
 
-const findMainIdForChildId = (
-	sourceMains: PersonnelGroupDraftMain[],
-	childId: number
-): number | null => {
-	for (const main of sourceMains) {
-		if (main.id == null) continue
-		if (main.children.some((c) => c.id === childId)) return main.id
-	}
-	return null
-}
-
 const buildSourceChildById = (sourceMains: PersonnelGroupDraftMain[]) => {
 	const map = new Map<number, PersonnelGroupDraftChild>()
 	for (const main of sourceMains) {
@@ -192,13 +181,20 @@ export const usePersonnelGroupsDraft = () => {
 		return { mainById, childById: buildSourceChildById(sourceMains.value) }
 	}
 
-	/** 刪主群組時略過其子群組 id（由 DB CASCADE 處理） */
 	const getPendingChildGroupDeleteIds = () => {
-		const mainDeleteSet = new Set(deletedMainIds.value)
-		return deletedChildIds.value.filter((childId) => {
-			const parentMainId = findMainIdForChildId(sourceMains.value, childId)
-			return parentMainId == null || !mainDeleteSet.has(parentMainId)
-		})
+		const ids = new Set(deletedChildIds.value)
+		for (const main of sourceMains.value) {
+			if (main.id == null || !deletedMainIds.value.includes(main.id)) continue
+			for (const child of main.children) if (child.id != null) ids.add(child.id)
+		}
+		return [...ids]
+	}
+
+	const commitGroupRemoval = (id: number) => {
+		sourceMains.value = sourceMains.value.filter((main) => main.id !== id)
+		for (const main of sourceMains.value) main.children = main.children.filter((child) => child.id !== id)
+		deletedMainIds.value = deletedMainIds.value.filter((pendingId) => pendingId !== id)
+		deletedChildIds.value = deletedChildIds.value.filter((pendingId) => pendingId !== id)
 	}
 
 	return {
@@ -219,5 +215,6 @@ export const usePersonnelGroupsDraft = () => {
 		removeChild,
 		getSourceIndex,
 		getPendingChildGroupDeleteIds,
+		commitGroupRemoval,
 	}
 }

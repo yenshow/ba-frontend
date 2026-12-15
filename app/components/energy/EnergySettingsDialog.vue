@@ -11,6 +11,11 @@ import {
 } from "~/constants/energyUsageSystems"
 import { buildTaipowerTariff, formatTouWindows } from "~/constants/taipowerTouDefaults"
 import EnergyReferenceBillBreakdown from "~/components/energy/EnergyReferenceBillBreakdown.vue"
+import UnsavedRouteGuard from "~/components/common/UnsavedRouteGuard.vue"
+import ConfirmDialog from "~/components/common/ConfirmDialog.vue"
+import { useConfirmDialog } from "~/composables/core/useConfirmDialog"
+import { FORM_UNSAVED_CLOSE_CONFIRM } from "~/utils/formDialog"
+import { stableStringify } from "~/utils/stableStringify"
 import FilterDropdown from "~/components/common/FilterDropdown.vue"
 
 const ENERGY_ALERT_LOG_RULES_PATH = "/core/alert-log?source=energy&mode=rules"
@@ -69,8 +74,17 @@ const titleId = "energy-settings-dialog-title"
 const activeSection = ref<SettingsSectionKey>("devices")
 const billPreview = ref<EnergyMonthElectricityCost | null>(null)
 
+const closeDialog = () => emit("update:modelValue", false)
+const initialDraft = ref<string | null>(null)
+const hasUnsavedChanges = computed(() => props.modelValue && initialDraft.value !== null && initialDraft.value !== stableStringify(form.value))
+const { showDialog: showDiscardDialog, show: showDiscard } = useConfirmDialog()
 const handleClose = () => {
-	emit("update:modelValue", false)
+	if (saving.value) return
+	if (hasUnsavedChanges.value) {
+		showDiscard(FORM_UNSAVED_CLOSE_CONFIRM)
+		return
+	}
+	closeDialog()
 }
 
 const applyTariffPreset = (scheme: EnergyTariffScheme) => {
@@ -110,6 +124,7 @@ const load = async () => {
 	try {
 		const settings = await api.getSettings()
 		form.value = sanitizeConfig(settings.config)
+		initialDraft.value = stableStringify(form.value)
 
 		const [devicesRes, modelsRes, summary] = await Promise.all([
 			deviceApi.getDevices({ type_code: "sensor", limit: 200 }).catch(() => null),
@@ -148,6 +163,7 @@ const load = async () => {
 		}
 	} catch (err: unknown) {
 		form.value = null
+		initialDraft.value = null
 		sensorDevices.value = []
 		billPreview.value = null
 		loadError.value = resolveFormApiError(err, "載入能源設定失敗")
@@ -184,7 +200,7 @@ const handleSave = async () => {
 		await api.updateSettings(payload as unknown as Record<string, unknown>)
 		toast.success("能源設定已儲存")
 		emit("saved")
-		handleClose()
+		closeDialog()
 	} catch (err: unknown) {
 		saveError.value = resolveFormApiError(err, "儲存能源設定失敗")
 	} finally {
@@ -695,4 +711,15 @@ watch(
 			</div>
 		</Transition>
 	</Teleport>
+	<UnsavedRouteGuard :dirty="hasUnsavedChanges" :saving="saving" />
+	<ConfirmDialog
+		v-model="showDiscardDialog"
+		:title="FORM_UNSAVED_CLOSE_CONFIRM.title"
+		:message="FORM_UNSAVED_CLOSE_CONFIRM.message"
+		:details="FORM_UNSAVED_CLOSE_CONFIRM.details"
+		:type="FORM_UNSAVED_CLOSE_CONFIRM.type"
+		confirm-text="捨棄"
+		cancel-text="繼續編輯"
+		@confirm="closeDialog"
+	/>
 </template>

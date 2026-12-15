@@ -31,10 +31,10 @@
 					</header>
 
 					<div class="flex min-h-0 flex-1 flex-col overflow-hidden pr-7 2xl:pr-8">
-						<p v-if="errorMessage" class="mb-3 form-error-text-lg" role="alert">
+						<p v-if="errorMessage" class="mb-3 form-error-text-lg whitespace-pre-line" role="alert">
 							{{ errorMessage }}
 						</p>
-						<div class="grid min-h-0 flex-1 grid-cols-12 gap-4 2xl:gap-5">
+						<div :inert="isSaving" class="grid min-h-0 flex-1 grid-cols-12 gap-4 2xl:gap-5">
 							<ZoneLocationTreePanel
 								ref="treePanelRef"
 								:zones="sortedZones as any[]"
@@ -107,13 +107,9 @@
 		:message="confirmDialogConfig.message"
 		:details="confirmDialogConfig.details"
 		:type="confirmDialogConfig.type"
-		@confirm="
-			confirmAction === 'delete'
-				? handleConfirmDelete()
-				: confirmAction === 'deleteLocation'
-					? handleConfirmDeleteLocation()
-					: handleConfirmClose()
-		"
+		:confirm-text="confirmDialogConfig.confirmText"
+		:cancel-text="confirmDialogConfig.cancelText"
+		@confirm="closeDialog"
 	/>
 </template>
 
@@ -163,10 +159,8 @@ import {
 } from "~/utils/apiError"
 import { deleteZoneWithSystemAwareness } from "~/composables/location/locationSystemActions"
 import {
-	buildDeleteLocationConfirmCopy,
-	buildDeleteZoneConfirmCopy,
 } from "~/utils/confirmCopy"
-import { getLocationUiKey, getZoneUiKey } from "~/utils/locationUiId"
+import { getZoneUiKey } from "~/utils/locationUiId"
 import { zoneSortOrderValue } from "~/utils/sortOrder"
 import { filterPeopleCountingCameraDevices } from "~/utils/cameraModelCategories"
 import {
@@ -231,7 +225,6 @@ const treePanelRef = ref<{ clearAllDrafts: () => void; expandZone: (zoneId: stri
 	null
 )
 
-const pendingDeleteLocation = ref<{ zoneId: string; locationUiKey: string } | null>(null)
 /** 已確認刪除、待「儲存變更」才打 API 的區域 */
 const pendingDeletedZoneIds = ref<Set<string>>(new Set())
 
@@ -265,7 +258,6 @@ const sortedZones = computed(() => {
 })
 
 const confirmDialog = useConfirmDialog()
-const confirmAction = ref<"close" | "delete" | "deleteLocation">("close")
 
 const showConfirmDialog = confirmDialog.showDialog
 const confirmDialogConfig = confirmDialog.config
@@ -306,6 +298,7 @@ const resetLocalDraftState = () => {
 }
 
 const handleDiscardDrafts = () => {
+	if (isSaving.value) return
 	resetLocalDraftState()
 }
 
@@ -637,10 +630,10 @@ const handleTreeRenameFloor = (payload: {
 }
 
 const handleClose = () => {
+	if (isSaving.value) return
 	if (hasUnsavedChanges.value) {
 		const hasNewZones = Array.from(pendingChanges.value.keys()).some((id) => id.startsWith("temp-"))
 
-		confirmAction.value = "close"
 		confirmDialog.show(
 			buildUnsavedCloseConfirm(
 				hasNewZones
@@ -661,10 +654,6 @@ const closeDialog = () => {
 	resetLocalDraftState()
 	selectedKey.value = null
 	emit("update:modelValue", false)
-}
-
-const handleConfirmClose = () => {
-	closeDialog()
 }
 
 const handleZoneUpdate = (zoneId: string, updates: Partial<UnifiedZone>) => {
@@ -797,31 +786,12 @@ const handleIntercomRenameFloor = (
 	updateZone(updatedZone)
 }
 
-const removeLocation = (zoneId: string, locationIndex: number) => {
-	if (!canRemoveZone.value) return
-	const zone = sortedZones.value.find((z) => getZoneId(z) === zoneId)
+const removeLocation = (zoneId: string, index: number) => {
+	if (!canRemoveZone.value || isSaving.value) return
+	const zone = sortedZones.value.find((item) => getZoneId(item) === zoneId)
 	if (!zone) return
-	const locations = adapter.getLocationsProperty(zone)
-	const target = locations?.[locationIndex] as any
-	const locationUiKey = getLocationUiKey({ zone: zone as any, location: target, locationIndex })
-	pendingDeleteLocation.value = { zoneId, locationUiKey }
-	confirmAction.value = "deleteLocation"
-	const hasId = Boolean(target?.id)
-	const systemCount = target?.systems?.length || 0
-	const copy = buildDeleteLocationConfirmCopy({
-		hasId,
-		systemType: props.systemType,
-		systemCount,
-	})
-	confirmDialog.show(copy)
-}
-
-const commitLocalLocationRemoval = (
-	zone: TZone,
-	locations: SystemLocationType[],
-	index: number
-) => {
-	const zoneId = getZoneId(zone)
+	const locations = [...adapter.getLocationsProperty(zone)]
+	if (!locations[index]) return
 	const sel = parseZoneTreeSelectionKey(selectedKey.value)
 	locations.splice(index, 1)
 	updateZone(adapter.setLocationsProperty(zone, locations))
@@ -842,32 +812,6 @@ const commitLocalLocationRemoval = (
 	if (sel.index > index) {
 		selectedKey.value = buildLocationSelectionKey(zoneId, sel.index - 1)
 	}
-}
-
-const handleConfirmDeleteLocation = () => {
-	if (!pendingDeleteLocation.value) return
-	const { zoneId, locationUiKey } = pendingDeleteLocation.value
-	const zone = sortedZones.value.find((z) => getZoneId(z) === zoneId)
-	if (!zone) {
-		pendingDeleteLocation.value = null
-		return
-	}
-
-	const locations = [...adapter.getLocationsProperty(zone)]
-	const resolvedIndex = locations.findIndex((loc: any, idx: number) => {
-		return (
-			getLocationUiKey({ zone: zone as any, location: loc, locationIndex: idx }) === locationUiKey
-		)
-	})
-	if (resolvedIndex < 0) {
-		pendingDeleteLocation.value = null
-		return
-	}
-
-	// 只改草稿；真正卸系統／封存在「儲存變更」時由 zone PUT（省略地點 → systems:[]）執行
-	commitLocalLocationRemoval(zone, locations, resolvedIndex)
-	pendingDeleteLocation.value = null
-	toast.success(TOAST.LOCATION_REMOVED_FROM_LIST)
 }
 
 const maxZoneSortOrder = (): number => {
@@ -1065,11 +1009,13 @@ const saveAllChanges = async () => {
 	if (!hasUnsavedChanges.value || isSaving.value) return
 
 	await flushFocusedFormControlInDialog()
+	if (!props.modelValue || isSaving.value) return
 
 	errorMessage.value = ""
 	const zoneAny = (zone: TZone) => zone as any
 
-	for (const zone of pendingChanges.value.values()) {
+	const zonesToSave = Array.from(pendingChanges.value.entries()).filter(([id]) => !pendingDeletedZoneIds.value.has(id))
+	for (const [, zone] of zonesToSave) {
 		const locations = adapter.getLocationsProperty(zone)
 		const result = validateSystemZoneForSave({
 			systemType: props.systemType,
@@ -1084,7 +1030,6 @@ const saveAllChanges = async () => {
 		}
 	}
 
-	const zonesToSave = Array.from(pendingChanges.value.entries())
 	const zonesToDelete = Array.from(pendingDeletedZoneIds.value)
 	const saveCount = zonesToSave.length + zonesToDelete.length
 
@@ -1092,7 +1037,8 @@ const saveAllChanges = async () => {
 	try {
 		// 依序儲存：避免多區域並行寫入同名地點／同 location rules 造成 409／unique 衝突
 		const succeededIds: string[] = []
-		const failures: PromiseRejectedResult[] = []
+		const failures: Array<{ name: string; reason: unknown }> = []
+		const savedNames: string[] = []
 		for (const [zoneId, zone] of zonesToSave) {
 			try {
 				const cleanedZone = adapter.filterEmptyLocations(zone as TZone)
@@ -1104,8 +1050,9 @@ const saveAllChanges = async () => {
 					await props.onSaveZone(cleanedZone)
 				}
 				succeededIds.push(zoneId)
+				savedNames.push(zone.name || "未命名區域")
 			} catch (reason) {
-				failures.push({ status: "rejected", reason })
+				failures.push({ name: zone.name || "未命名區域", reason })
 			}
 		}
 
@@ -1117,70 +1064,51 @@ const saveAllChanges = async () => {
 					systemType: props.systemType,
 				})
 				succeededDeleteIds.push(zoneId)
+				savedNames.push(zoneName(zoneId))
 			} catch (reason) {
-				failures.push({ status: "rejected", reason })
+				failures.push({ name: zoneName(zoneId), reason })
 			}
 		}
 
-		for (const zoneId of succeededIds) {
-			deleteDraft(zoneId)
-		}
+		const committedIds = new Set([...succeededIds, ...succeededDeleteIds])
+		for (const zoneId of committedIds) deleteDraft(zoneId)
 		if (succeededDeleteIds.length > 0) {
 			const next = new Set(pendingDeletedZoneIds.value)
 			for (const id of succeededDeleteIds) next.delete(id)
 			pendingDeletedZoneIds.value = next
 		}
 
-		const succeededTotal = succeededIds.length + succeededDeleteIds.length
 		if (failures.length === 0) {
 			toast.success(saveCount === 1 ? TOAST.ZONE_SAVED : TOAST.ZONES_SAVED(saveCount))
 			emit("saved")
-		} else if (succeededTotal > 0) {
-			toast.warning(TOAST.ZONE_PARTIAL_SAVE_FAILED(failures.length, saveCount))
-			errorMessage.value = resolveFormApiError(
-				failures[0]!.reason,
-				"部分區域儲存失敗"
-			)
-			emit("saved")
 		} else {
-			if (props.systemType === "elevator" && isApiRequestTimeout(failures[0]!.reason)) {
-				errorMessage.value =
-					"請求逾時：平台資料可能已儲存，但梯控設備樓層參數可能尚未同步完成。請關閉後重新開啟確認，或稍後再次儲存。"
-			} else {
-				errorMessage.value = resolveFormApiError(failures[0]!.reason, "儲存區域失敗")
+			const messages = failures.map(({ name, reason }) =>
+				name + "：" + resolveFormApiError(reason, "儲存失敗"),
+			)
+			if (props.systemType === "elevator" && failures.some(({ reason }) => isApiRequestTimeout(reason))) {
+				messages.push("梯控請求逾時，請先確認平台資料與設備同步結果再重試。")
 			}
+			if (savedNames.length) {
+				messages.unshift("已儲存：" + savedNames.join("、"))
+				emit("saved")
+			}
+			errorMessage.value = messages.join("\n")
 		}
 	} finally {
 		isSaving.value = false
 	}
 }
 
-const pendingDeleteZoneId = ref<string | null>(null)
+const zoneName = (zoneId: string) =>
+	pendingChanges.value.get(zoneId)?.name || props.zones.find((zone) => getZoneId(zone) === zoneId)?.name || "未命名區域"
 
 const handleDeleteZone = (zoneId: string) => {
-	pendingDeleteZoneId.value = zoneId
-	confirmAction.value = "delete"
-	confirmDialog.show(buildDeleteZoneConfirmCopy({ systemType: props.systemType }))
-}
+	if (!canRemoveZone.value || isSaving.value) return
+	if (zoneId.startsWith("temp-")) deleteDraft(zoneId)
+	else pendingDeletedZoneIds.value.add(zoneId)
 
-const handleConfirmDelete = () => {
-	const zoneId = pendingDeleteZoneId.value
-	if (!zoneId) return
-
-	deleteDraft(zoneId)
-	if (zoneId.startsWith("temp-")) {
-		pendingDeleteZoneId.value = null
-		return
-	}
-
-	const next = new Set(pendingDeletedZoneIds.value)
-	next.add(zoneId)
-	pendingDeletedZoneIds.value = next
-
-	const sel = parseZoneTreeSelectionKey(selectedKey.value)
-	if (sel?.zoneId === zoneId) {
+	if (parseZoneTreeSelectionKey(selectedKey.value)?.zoneId === zoneId) {
 		selectedKey.value = null
 	}
-	pendingDeleteZoneId.value = null
 }
 </script>

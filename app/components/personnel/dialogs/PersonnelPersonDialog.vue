@@ -41,7 +41,7 @@
 									type="button"
 									role="tab"
 									:aria-selected="mainTab === 'entitlements'"
-									:disabled="!canOpenEntitlementsTab"
+									:disabled="!canOpenEntitlementsTab || isSubmitting"
 									class="rounded-lg px-3 py-1 text-sm transition-colors 2xl:px-3.5 2xl:py-1.5 2xl:text-base disabled:cursor-not-allowed disabled:opacity-40"
 									:class="
 										mainTab === 'entitlements'
@@ -77,6 +77,7 @@
 					<div class="show-scrollbar min-h-0 flex-1 overflow-y-auto pe-1">
 					<form
 						v-show="mainTab === 'profile'"
+						:inert="isSubmitting"
 						class="grid grid-cols-2 gap-4 2xl:gap-6"
 						novalidate
 						@submit.prevent="handleSubmit"

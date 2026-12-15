@@ -429,11 +429,11 @@ const handleSubmitRule = async (payload: {
 const handleDeleteRule = (rule: AlertRule) => {
 	pendingDeleteRuleId.value = rule.id
 	confirmDialog.show({
-		title: "確認刪除",
-		message: "確定要刪除此警報設定嗎？",
-		details: "此操作無法復原。",
+		title: "確認封存",
+		message: "確定要立即封存此警報設定嗎？",
+		details: "此規則將停止使用。如需還原，請聯繫平台管理員。",
 		type: "danger",
-		confirmText: "刪除",
+		confirmText: "立即封存",
 		cancelText: "取消",
 	})
 }

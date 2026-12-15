@@ -129,8 +129,8 @@
 							<IconTrashButton
 								:allowed="props.allowDeleteZone"
 								class="shrink-0 opacity-70 transition-opacity group-hover/zone:opacity-100"
-								title="刪除區域"
-								:aria-label="`刪除區域 ${zone.name || '未命名'}`"
+								title="移除區域"
+								:aria-label="`移除區域 ${zone.name || '未命名'}`"
 								@click="emit('delete-zone', getZoneId(zone))"
 							/>
 						</div>
@@ -329,8 +329,8 @@
 												<IconTrashButton
 													:allowed="props.allowDeleteLocation"
 													class="shrink-0 opacity-0 transition-opacity group-hover/loc:opacity-100"
-													:title="`刪除${locationLabel}`"
-													:aria-label="`刪除此${locationLabel}`"
+													:title="`移除${locationLabel}`"
+													:aria-label="`移除此${locationLabel}`"
 													@click="
 														emit('remove-location', getZoneId(zone), item.globalIndex)
 													"
@@ -424,8 +424,8 @@
 										<IconTrashButton
 											:allowed="props.allowDeleteLocation"
 											class="shrink-0 opacity-0 transition-opacity group-hover/loc:opacity-100"
-											:title="`刪除${locationLabel}`"
-											:aria-label="`刪除此${locationLabel}`"
+											:title="`移除${locationLabel}`"
+											:aria-label="`移除此${locationLabel}`"
 											@click="emit('remove-location', getZoneId(zone), entry.index)"
 										/>
 									</li>

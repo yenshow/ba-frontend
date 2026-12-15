@@ -1034,9 +1034,9 @@ const confirmDelete = (model: DeviceModel) => {
 	confirmAction.value = "delete"
 	pendingDeleteModel.value = model
 	confirmDialog.show({
-		title: "確認刪除",
-		message: `確定要刪除設備型號「${model.name}」嗎？`,
-		details: "此操作無法復原。",
+		title: "確認封存",
+		message: `確定要立即封存設備型號「${model.name}」嗎？`,
+		details: "此型號將從作用中清單移除。如需還原，請聯繫平台管理員。",
 		type: "danger",
 	})
 }

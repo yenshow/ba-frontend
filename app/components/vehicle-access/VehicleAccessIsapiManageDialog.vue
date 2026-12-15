@@ -193,7 +193,7 @@
 		:is-saving="isSavingPlate"
 		:error-message="plateFormError"
 		@save="handleSavePlate"
-		@cancel="cancelPlateForm"
+		@cancel="plateCloseGuard?.requestClose()"
 		@bind-mode-change="handleBindModeChange"
 	/>
 
@@ -203,11 +203,15 @@
 		:message="confirmDialogConfig.message"
 		:details="confirmDialogConfig.details"
 		:type="confirmDialogConfig.type"
+		:confirm-text="confirmDialogConfig.confirmText"
 		@confirm="handleConfirmDeletePlate"
 	/>
+	<UnsavedRouteGuard ref="closeGuard" :dirty="modelValue && hasMemberChanges" :saving="modelValue && (isApplyingMembers || isUiLocked)" @close="closeManageDialog" />
+	<UnsavedRouteGuard ref="plateCloseGuard" :dirty="modelValue && hasPlateChanges" :saving="modelValue && isSavingPlate" @close="cancelPlateForm" />
 </template>
 
 <script setup lang="ts">
+import UnsavedRouteGuard from "~/components/common/UnsavedRouteGuard.vue"
 import { computed, ref, toRef } from "vue"
 import type { LocationTemporaryLicensePlate, VehicleAccessLocation } from "~/types/vehicleAccess"
 import type { LocationLicensePlateRow, Person } from "~/types/personnel"
@@ -289,6 +293,7 @@ const {
 	isSavingPlate,
 	plateForm,
 	plateFormError,
+	hasPlateChanges,
 	personBindOptions,
 	isLoadingPersonOptions,
 	openPlateForm,
@@ -322,6 +327,7 @@ const {
 	syncOverlayProgress,
 	isCurrentlySyncing,
 	isSyncButtonDisabled,
+	hasMemberChanges,
 	isLoadingMembersPanel,
 } = useLocationDeviceManageDialog({
 	modelValue: toRef(props, "modelValue"),
@@ -385,6 +391,7 @@ const handleOpenWarnings = () => {
 }
 
 const handleResync = async () => {
+	if (hasMemberChanges.value) return
 	if (locationId.value == null) return
 	await syncOneLocation(locationId.value, locationName.value)
 	emit("synced")
@@ -419,7 +426,7 @@ const handleSavePlate = async () => {
 const handleDeletePlate = (row: LocationLicensePlateRow) => {
 	if (locationId.value == null) return
 	pendingDeletePlate.value = { kind: "bound", row }
-	confirmDialog.show(buildDeletePlateConfirmCopy({ plateNumber: row.plate_number }))
+	confirmDialog.show(buildDeletePlateConfirmCopy({ plateNumber: row.plate_number, kind: "bound" }))
 }
 
 const handleDeleteTemporaryPlate = (row: LocationTemporaryLicensePlate) => {
@@ -429,6 +436,7 @@ const handleDeleteTemporaryPlate = (row: LocationTemporaryLicensePlate) => {
 		buildDeletePlateConfirmCopy({
 			plateNumber: row.plate_number,
 			displayName: row.display_name,
+			kind: "temporary",
 		}),
 	)
 }
@@ -444,7 +452,14 @@ const handleConfirmDeletePlate = async () => {
 	await deleteTemporaryPlate(locationId.value, pending.row)
 }
 
+const closeGuard = ref<InstanceType<typeof UnsavedRouteGuard> | null>(null)
+const plateCloseGuard = ref<InstanceType<typeof UnsavedRouteGuard> | null>(null)
 const handleClose = () => {
+	if (showPlateForm.value) plateCloseGuard.value?.requestClose()
+	else closeGuard.value?.requestClose()
+}
+
+const closeManageDialog = () => {
 	cancelPlateForm()
 	emit("update:modelValue", false)
 }
