@@ -219,6 +219,13 @@ export const usePersonnelPersonForm = (params: {
 		customFieldsJson: JSON.stringify(personForm.customFields),
 	})
 
+	const createdInDialog = ref(false)
+
+	const markPersonFieldsSaved = (fields: Partial<PersonDialogSnapshot>) => {
+		const snapshot = personDialogSnapshot.value
+		if (snapshot) personDialogSnapshot.value = { ...snapshot, ...fields }
+	}
+
 	const capturePersonDialogSnapshot = () => {
 		personDialogSnapshot.value = buildPersonDialogSnapshot()
 	}
@@ -269,6 +276,7 @@ export const usePersonnelPersonForm = (params: {
 	}
 
 	const requestClosePersonDialog = () => {
+		if (isSubmitting.value) return
 		if (hasUnsavedPersonChanges.value) {
 			personCloseConfirm.show(FORM_UNSAVED_CLOSE_CONFIRM)
 			return
@@ -653,8 +661,12 @@ export const usePersonnelPersonForm = (params: {
 	}
 
 	const savePersonTransaction = async (mode: SavePersonTransactionMode) => {
+		const completed: string[] = []
 		const fail = (err: unknown, fallback: string) => {
-			errorMessage.value = resolveFormApiError(err, fallback)
+			const saved = completed.length ? "已儲存：" + completed.join("、") + "。" : ""
+			const reason = resolveFormApiError(err, fallback)
+			errorMessage.value = saved + reason
+			if (completed.length) void loadPersons()
 		}
 
 		const formError = validatePersonFormForSave({
@@ -685,6 +697,16 @@ export const usePersonnelPersonForm = (params: {
 					? licensePlateItemsToPayload(personForm.licensePlateItems).length > 0
 					: snap != null && currentPlatesJson !== snap.licensePlateItemsJson
 
+			const draft = buildPersonDialogSnapshot()
+			const mainFields = {
+				employeeNo: draft.employeeNo,
+				fullName: draft.fullName,
+				status: draft.status,
+				faceUrl: draft.faceUrl,
+				personGroupId: draft.personGroupId,
+				customFieldsJson: draft.customFieldsJson,
+			}
+			const mainDirty = !snap || (Object.keys(mainFields) as Array<keyof typeof mainFields>).some((key) => mainFields[key] !== snap[key])
 			let saved: Person
 			if (mode === "update") {
 				const personId = editingPerson.value?.id ?? null
@@ -692,13 +714,13 @@ export const usePersonnelPersonForm = (params: {
 					errorMessage.value = "找不到要更新的人員"
 					return { ok: false as const }
 				}
-				saved = await personnelApi.updatePerson(personId, {
+				saved = mainDirty ? await personnelApi.updatePerson(personId, {
 					fullName: personForm.fullName || null,
 					status: personForm.status,
 					faceUrl: personForm.faceUrl.trim() || null,
 					personGroupId,
 					customFields: { ...personForm.customFields },
-				})
+				}) : editingPerson.value!
 			} else {
 				saved = await personnelApi.createPerson({
 					employeeNo: personForm.employeeNo.trim(),
@@ -707,6 +729,13 @@ export const usePersonnelPersonForm = (params: {
 					personGroupId,
 					customFields: { ...personForm.customFields },
 				})
+				createdInDialog.value = true
+				editingPerson.value = saved
+				personForm.employeeNo = saved.employee_no
+			}
+			if (mode === "create" || mainDirty) {
+				markPersonFieldsSaved({ ...mainFields, employeeNo: personForm.employeeNo.trim() })
+				completed.push("人員基本資料")
 			}
 
 			const effectivePersonId = saved.id
@@ -717,6 +746,8 @@ export const usePersonnelPersonForm = (params: {
 						effectivePersonId,
 						licensePlateItemsToPayload(personForm.licensePlateItems),
 					)
+					markPersonFieldsSaved({ licensePlateItemsJson: currentPlatesJson })
+					completed.push("車牌設定")
 				} catch (err) {
 					fail(err, "儲存車牌設定失敗")
 					return { ok: false as const }
@@ -726,6 +757,9 @@ export const usePersonnelPersonForm = (params: {
 			if (isAccessControlSectionDirty.value) {
 				try {
 					await saveAccessControlExtras(effectivePersonId)
+					const { password, isLongTerm, validBeginDate, validEndDate, cardItemsJson, fingerPrintItemsJson } = draft
+					markPersonFieldsSaved({ password, isLongTerm, validBeginDate, validEndDate, cardItemsJson, fingerPrintItemsJson })
+					completed.push("門禁設定")
 				} catch (err) {
 					fail(err, "儲存門禁設定失敗")
 					return { ok: false as const }
@@ -742,19 +776,17 @@ export const usePersonnelPersonForm = (params: {
 					revokeFacePreviewUrl()
 					if (uploadRes?.faceUrl) personForm.faceUrl = uploadRes.faceUrl
 					if (uploadRes?.person) updatePersonInList(uploadRes.person)
+					markPersonFieldsSaved({ faceUrl: personForm.faceUrl.trim(), hasPendingFace: false })
 				} catch (err) {
 					fail(err, "上傳大頭照失敗")
 					return { ok: false as const }
 				}
 			}
 
-			if (mode === "create") personsOffset.value = 0
+			if (createdInDialog.value) personsOffset.value = 0
 			const plateHint = licensePlatesDirty ? "車牌已存平台；請至車牌管理同步至攝影機。" : ""
-			if (mode === "create") {
-				// 保留當前表單內容；僅掛上新建 id，避免精簡 create 回應覆寫已填憑證
-				editingPerson.value = saved
-				personForm.employeeNo = saved.employee_no
-				if (saved.face_url) personForm.faceUrl = saved.face_url
+			if (createdInDialog.value) {
+				createdInDialog.value = false
 				capturePersonDialogSnapshot()
 				personDialogMainTab.value = "entitlements"
 				toast.success(
@@ -783,6 +815,7 @@ export const usePersonnelPersonForm = (params: {
 	}
 
 	const submitPerson = async () => {
+		if (isSubmitting.value) return
 		if (editingPerson.value) await savePersonTransaction("update")
 		else await savePersonTransaction("create")
 	}
@@ -791,6 +824,7 @@ export const usePersonnelPersonForm = (params: {
 		if (v) return
 		revokeFacePreviewUrl()
 		editingPerson.value = null
+		createdInDialog.value = false
 		errorMessage.value = null
 		validationError.value = null
 		personDialogSnapshot.value = null

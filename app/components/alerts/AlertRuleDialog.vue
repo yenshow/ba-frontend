@@ -16,17 +16,18 @@
 							type="button"
 							class="cursor-pointer border-none bg-transparent text-[1.75rem] leading-none text-white transition-opacity hover:opacity-70"
 							aria-label="關閉規則對話框"
-							@click="emit('update:modelValue', false)"
+							@click="closeGuard?.requestClose()"
 						>
 							&times;
 						</button>
 					</header>
 
-					<p v-if="localErrorMessage || errorMessage" class="form-error-text shrink-0 mr-7 2xl:mr-8" role="alert">
-						{{ localErrorMessage || errorMessage }}
+					<p v-if="localErrorMessage || errorMessage || integrationsLoadError" class="form-error-text shrink-0 mr-7 2xl:mr-8" role="alert">
+						{{ localErrorMessage || errorMessage || integrationsLoadError }}
 					</p>
 
 					<form
+						:inert="isLoadingIntegrations"
 						class="show-scrollbar flex flex-1 flex-col gap-4 overflow-y-auto pb-4 pr-7 2xl:gap-6 2xl:pb-6 2xl:pr-8"
 						novalidate
 						@submit.prevent="handleSubmit"
@@ -449,11 +450,11 @@
 					</form>
 
 					<footer class="flex items-center gap-3 border-t border-white/20 pr-7 pt-4 2xl:gap-4 2xl:pr-8">
-						<button type="button" class="btn-secondary" @click="emit('update:modelValue', false)">
+						<button type="button" class="btn-secondary" @click="closeGuard?.requestClose()">
 							取消
 						</button>
 						<div class="flex-1"></div>
-						<button type="submit" :form="alertRuleFormId" class="btn-primary" :disabled="isSubmitting">
+						<button type="submit" :form="alertRuleFormId" class="btn-primary" :disabled="isSubmitting || isLoadingIntegrations || Boolean(integrationsLoadError)">
 							{{ isSubmitting ? "處理中..." : editingRule ? "儲存變更" : "建立警報" }}
 						</button>
 					</footer>
@@ -461,9 +462,12 @@
 			</div>
 		</Transition>
 	</Teleport>
+	<UnsavedRouteGuard ref="closeGuard" :dirty="hasUnsavedChanges" :saving="modelValue && isSubmitting" @close="emit('update:modelValue', false)" />
 </template>
 
 <script setup lang="ts">
+import UnsavedRouteGuard from "~/components/common/UnsavedRouteGuard.vue"
+import { stableStringify } from "~/utils/stableStringify"
 import type {
 	AlertRule,
 	AlertSeverity,
@@ -1049,9 +1053,25 @@ const preloadLinkageDevices = () => {
 	}
 };
 
-const loadIntegrationsForRule = async (ruleId: number) => {
+const closeGuard = ref<InstanceType<typeof UnsavedRouteGuard> | null>(null)
+const isLoadingIntegrations = ref(false)
+const integrationsLoadError = ref("")
+const initialRuleDraft = ref<string | null>(null)
+const initialIntegrations = ref<string | null>(null)
+const ruleSnapshot = () => {
+	const { unit: _unit, ...threshold } = thresholdConfig
+	return stableStringify([form, threshold, errorCountConfig])
+}
+const integrationsSnapshot = () => stableStringify([cameraLinkage, accessDoorLinkage, email])
+const hasUnsavedChanges = computed(() => props.modelValue && (
+	(initialRuleDraft.value !== null && initialRuleDraft.value !== ruleSnapshot()) ||
+	(initialIntegrations.value !== null && initialIntegrations.value !== integrationsSnapshot())
+))
+
+const loadIntegrationsForRule = async (ruleId: number, isCurrent: () => boolean) => {
 	try {
-		const res = await alertApi.getAlertRuleIntegrations(ruleId);
+		const res = await alertApi.getAlertRuleIntegrations(ruleId)
+		if (!isCurrent()) return
 		const c = res?.cameraLinkage;
 		cameraLinkage.enabled = Boolean(c?.enabled);
 		const idsRaw = (c as any)?.camera_device_ids as unknown;
@@ -1094,7 +1114,12 @@ const loadIntegrationsForRule = async (ruleId: number) => {
 		email.repeat_min_interval_seconds = Number(es?.repeat_min_interval_seconds ?? 15);
 		email.repeat_max_send_count = Number(es?.repeat_max_send_count ?? 10);
 	} catch {
-		// ignore
+		if (isCurrent()) integrationsLoadError.value = "載入警報連動設定失敗，請關閉後重新開啟。"
+	} finally {
+		if (isCurrent()) {
+			initialIntegrations.value = integrationsSnapshot()
+			isLoadingIntegrations.value = false
+		}
 	}
 };
 
@@ -1129,11 +1154,18 @@ watch(
 );
 
 watch(
-	() => props.editingRule,
-	async rule => {
+	[() => props.modelValue, () => props.editingRule],
+	([open, rule], _previous, onCleanup) => {
+		let current = true
+		onCleanup(() => { current = false })
+		if (!open) return
+		isLoadingIntegrations.value = false
+		integrationsLoadError.value = ""
+		resetForm()
+		initialIntegrations.value = integrationsSnapshot()
 		if (!rule) {
-			resetForm();
-			return;
+			initialRuleDraft.value = ruleSnapshot()
+			return
 		}
 		form.source = rule.source;
 		loadEnvironmentCatalogIfNeeded();
@@ -1171,10 +1203,12 @@ watch(
 			errorCountConfig.min_errors = Number(config.min_errors ?? 5);
 		}
 
+		initialRuleDraft.value = ruleSnapshot()
 		if (import.meta.client) {
 			preloadLinkageDevices();
 			if (rule.id) {
-				void loadIntegrationsForRule(rule.id);
+				isLoadingIntegrations.value = true
+				void loadIntegrationsForRule(rule.id, () => current);
 			}
 		}
 	},
@@ -1264,7 +1298,7 @@ const handleEmailSmtpTestClick = async () => {
 };
 
 const handleSubmit = () => {
-	if (props.isSubmitting) return
+	if (props.isSubmitting || isLoadingIntegrations.value || integrationsLoadError.value) return
 	localErrorMessage.value = "";
 	smtpTestFeedback.ok = false;
 	smtpTestFeedback.message = "";

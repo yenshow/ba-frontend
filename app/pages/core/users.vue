@@ -659,11 +659,11 @@ const confirmDeleteUser = (user: User) => {
 	pendingActionUserId.value = user.id
 	confirmMode.value = "delete"
 	confirmDialog.show({
-		title: "確認刪除",
-		message: `確定要刪除用戶「${user.username}」嗎？`,
-		details: "此操作無法復原。",
+		title: "確認封存",
+		message: `確定要立即封存用戶「${user.username}」嗎？`,
+		details: "此用戶將停止登入。如需還原，請聯繫平台管理員。",
 		type: "danger",
-		confirmText: "刪除",
+		confirmText: "立即封存",
 		cancelText: "取消",
 	})
 }

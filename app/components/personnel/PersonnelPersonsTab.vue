@@ -219,6 +219,7 @@
 			:message="confirmDialogConfig.message"
 			:details="confirmDialogConfig.details"
 			:type="confirmDialogConfig.type"
+			:confirm-text="confirmDialogConfig.confirmText"
 			@confirm="handleConfirmDelete"
 		/>
 
@@ -418,9 +419,10 @@ const handlePlatformIconClick = (person: Person, tab: PersonnelAccessDataTabKey)
 const confirmDeletePerson = (p: { id: number; employee_no: string; full_name?: string | null }) => {
 	pendingDeletePersonId.value = p.id
 	confirmDialog.show({
-		title: "確認刪除",
-		message: `確定要刪除人員「${p.employee_no} ${p.full_name || ""}」嗎？`,
-		details: "此操作無法復原。",
+		title: "確認封存",
+		message: `確定要立即封存人員「${p.employee_no} ${p.full_name || ""}」嗎？`,
+		details: "系統將排程撤銷人員的設備授權。如需還原，請聯繫平台管理員。",
+		confirmText: "立即封存",
 		type: "danger",
 	})
 }

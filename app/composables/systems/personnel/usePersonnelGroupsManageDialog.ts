@@ -11,11 +11,7 @@ import {
 	type PersonnelGroupDraftMain,
 } from "~/composables/systems/personnel/usePersonnelGroupsDraft"
 import { usePersonnelGroupTree } from "~/composables/systems/personnel/usePersonnelGroupTree"
-import {
-	buildDeletePersonnelChildGroupConfirmCopy,
-	buildDeletePersonnelMainGroupConfirmCopy,
-	type PersonnelGroupsChangedPayload,
-} from "~/utils/personnelGroups"
+import type { PersonnelGroupsChangedPayload } from "~/utils/personnelGroups"
 import { resolveFormApiError } from "~/utils/apiError"
 import { FORM_UNSAVED_CLOSE_CONFIRM } from "~/utils/formDialog"
 
@@ -37,11 +33,6 @@ const collectPersistedChildIds = (mains: PersonnelGroupDraftMain[]) => {
 	}
 	return ids
 }
-
-type ConfirmAction =
-	| { type: "close" }
-	| { type: "deleteMain"; mainUiKey: string }
-	| { type: "deleteChild"; mainUiKey: string; childUiKey: string }
 
 type ConflictItem = {
 	personId: number
@@ -72,7 +63,6 @@ export const usePersonnelGroupsManageDialog = (params: {
 	} = params
 
 	const confirmDialog = useConfirmDialog()
-	const confirmAction = ref<ConfirmAction | null>(null)
 
 	const {
 		groupTree,
@@ -82,6 +72,8 @@ export const usePersonnelGroupsManageDialog = (params: {
 
 	const {
 		pendingMains,
+		sourceMains,
+		commitGroupRemoval,
 		deletedMainIds,
 		expandedMainUiKeys,
 		syncFromTree,
@@ -341,7 +333,6 @@ export const usePersonnelGroupsManageDialog = (params: {
 			return next
 		}
 		memberIdsByChildId.value = keep(memberIdsByChildId.value)
-		initialMemberIdsByChildId.value = keep(initialMemberIdsByChildId.value)
 	}
 
 	const handleRemoveMain = (mainUiKey: string) => {
@@ -356,22 +347,6 @@ export const usePersonnelGroupsManageDialog = (params: {
 		removeChild(mainUiKey, childUiKey)
 		if (activeChildUiKey.value === childUiKey) activeChildUiKey.value = null
 		pruneMemberMapsForDeletedChildren()
-	}
-
-	const requestDeleteMain = (main: PersonnelGroupDraftMain) => {
-		confirmAction.value = { type: "deleteMain", mainUiKey: main.uiKey }
-		confirmDialog.show(
-			buildDeletePersonnelMainGroupConfirmCopy(main.name, main.children.length)
-		)
-	}
-
-	const requestDeleteChild = (main: PersonnelGroupDraftMain, child: PersonnelGroupDraftChild) => {
-		confirmAction.value = {
-			type: "deleteChild",
-			mainUiKey: main.uiKey,
-			childUiKey: child.uiKey,
-		}
-		confirmDialog.show(buildDeletePersonnelChildGroupConfirmCopy(child.name))
 	}
 
 	const loadMemberIdsForAllChildren = async () => {
@@ -445,26 +420,15 @@ export const usePersonnelGroupsManageDialog = (params: {
 	}
 
 	const requestClose = () => {
+		if (isSaving.value) return
 		if (hasUnsavedChanges.value) {
-			confirmAction.value = { type: "close" }
 			confirmDialog.show(FORM_UNSAVED_CLOSE_CONFIRM)
 			return
 		}
 		closePanel()
 	}
 
-	const handleConfirmDialog = () => {
-		const action = confirmAction.value
-		confirmAction.value = null
-		if (!action) return
-		if (action.type === "close") closePanel()
-		else if (action.type === "deleteMain") handleRemoveMain(action.mainUiKey)
-		else if (action.type === "deleteChild") {
-			handleRemoveChild(action.mainUiKey, action.childUiKey)
-		}
-	}
-
-	const saveStructure = async (): Promise<boolean> => {
+	const saveStructure = async (completed: string[]): Promise<boolean> => {
 		if (!hasStructureChanges.value) return false
 		if (!canSaveStructure.value) {
 			errorMessage.value = "無權限儲存群組結構"
@@ -478,8 +442,18 @@ export const usePersonnelGroupsManageDialog = (params: {
 
 		const { mainById, childById } = getSourceIndex()
 		const deleteIds = [...getPendingChildGroupDeleteIds(), ...deletedMainIds.value]
+		const occupiedChildIds = deleteIds.filter((id) => (initialMemberIdsByChildId.value[id]?.length ?? 0) > 0)
+		if (occupiedChildIds.length) {
+			const names = occupiedChildIds.map((id) => childById.get(id)?.name ?? id)
+			errorMessage.value = "請先移出這些群組中的人員：" + names.join("、")
+			return false
+		}
 		for (const id of deleteIds) {
+			const name = mainById.get(id)?.name ?? childById.get(id)?.name ?? String(id)
 			await personnelApi.deletePersonGroup(id)
+			commitGroupRemoval(id)
+			delete initialMemberIdsByChildId.value[id]
+			completed.push("已封存 " + name)
 		}
 
 		for (const main of pendingMains.value) {
@@ -488,8 +462,15 @@ export const usePersonnelGroupsManageDialog = (params: {
 			if (mainId == null) {
 				mainId = (await personnelApi.createPersonGroup({ name: mainName, parentId: null })).id
 				main.id = mainId
+				main.name = mainName
+				sourceMains.value.push({ id: mainId, uiKey: main.uiKey, name: mainName, children: [] })
+				completed.push("已新增 " + mainName)
 			} else if (mainById.get(mainId)?.name !== mainName) {
 				await personnelApi.updatePersonGroup(mainId, { name: mainName })
+				main.name = mainName
+				const source = mainById.get(mainId)
+				if (source) source.name = mainName
+				completed.push("已更新 " + mainName)
 			}
 
 			for (const child of main.children) {
@@ -500,6 +481,9 @@ export const usePersonnelGroupsManageDialog = (params: {
 						parentId: mainId,
 					})
 					child.id = created.id
+					child.name = childName
+					sourceMains.value.find((source) => source.id === mainId)?.children.push({ ...child })
+					completed.push("已新增 " + childName)
 					memberIdsByChildId.value = {
 						...memberIdsByChildId.value,
 						[created.id]: [],
@@ -513,6 +497,10 @@ export const usePersonnelGroupsManageDialog = (params: {
 						name: childName,
 						parentId: mainId,
 					})
+					child.name = childName
+					const source = childById.get(child.id)
+					if (source) source.name = childName
+					completed.push("已更新 " + childName)
 				}
 			}
 		}
@@ -537,13 +525,14 @@ export const usePersonnelGroupsManageDialog = (params: {
 	}
 
 	const saveAll = async () => {
-		if (!hasUnsavedChanges.value) return
+		if (!hasUnsavedChanges.value || isSaving.value) return
+		const completed: string[] = []
 		isSaving.value = true
 		errorMessage.value = null
 		try {
 			const structureDirty = hasStructureChanges.value
 			const membersDirty = hasMemberChanges.value
-			const didStructure = structureDirty ? await saveStructure() : false
+			const didStructure = structureDirty ? await saveStructure(completed) : false
 			if (structureDirty && !didStructure) return
 			const didMembers = membersDirty ? await saveMembers() : false
 			if (membersDirty && !didMembers) return
@@ -556,7 +545,14 @@ export const usePersonnelGroupsManageDialog = (params: {
 			onSaved({ scope })
 			dismissDialog()
 		} catch (err) {
-			errorMessage.value = resolveFormApiError(err, "儲存群組失敗")
+			const reason = resolveFormApiError(err, "儲存群組失敗")
+			const remaining = [...structureChangedFields.value, ...changedMemberChildIds.value.map((id) => {
+				const child = pendingMains.value.flatMap((main) => main.children).find((item) => item.id === id)
+				return "群組成員 " + (child?.name ?? id)
+			})]
+			const messages = [...completed, ...(remaining.length ? ["待重試：" + remaining.join("、")] : []), reason]
+			errorMessage.value = messages.join("\n")
+			if (completed.length) onSaved({ scope: "groups" })
 		} finally {
 			isSaving.value = false
 		}
@@ -606,8 +602,8 @@ export const usePersonnelGroupsManageDialog = (params: {
 		toggleMainExpanded,
 		addMain,
 		handleAddChild,
-		requestDeleteMain,
-		requestDeleteChild,
+		handleRemoveMain,
+		handleRemoveChild,
 		canEditGroupName,
 		activeChildUiKey,
 		activeChild,
@@ -645,6 +641,6 @@ export const usePersonnelGroupsManageDialog = (params: {
 		requestClose,
 		showConfirmDialog: confirmDialog.showDialog,
 		confirmDialogConfig: confirmDialog.config,
-		handleConfirmDialog,
+		handleConfirmDialog: closePanel,
 	}
 }

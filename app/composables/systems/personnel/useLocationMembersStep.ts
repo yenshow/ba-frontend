@@ -25,6 +25,7 @@ export const useLocationMembersOnly = (params: {
 	const locationMembersApplying = reactive<Record<LocationId, boolean>>({})
 	const locationMembersError = reactive<Record<LocationId, string | null>>({})
 	/** personId → true；O(1) 勾選查詢（避免 500+ 人每次 includes 掃陣列） */
+	const savedMembers = reactive<Record<number, Record<number, true>>>({})
 	const locationMembersKeptLookup = reactive<Record<LocationId, Record<number, true>>>({})
 
 	const locationCandidatesLoading = reactive<Record<LocationId, boolean>>({})
@@ -49,6 +50,13 @@ export const useLocationMembersOnly = (params: {
 		Object.keys(locationMembersKeptLookup[locationId] || {})
 			.map((k) => Number(k))
 			.filter((n) => Number.isFinite(n))
+	const hasLocationMemberChanges = (locationId: number) => {
+		const saved = savedMembers[locationId]
+		if (!saved) return false
+		const current = locationMembersKeptLookup[locationId] ?? {}
+		return Object.keys(saved).length !== Object.keys(current).length || Object.keys(current).some((id) => !saved[Number(id)])
+	}
+
 	const isLocationMemberKept = (locationId: number, personId: number) =>
 		locationMembersKeptLookup[locationId]?.[personId] === true
 
@@ -115,10 +123,12 @@ export const useLocationMembersOnly = (params: {
 				lookup[Math.trunc(n)] = true
 			}
 			locationMembersKeptLookup[locationId] = lookup
+			savedMembers[locationId] = { ...lookup }
 			locationCandidatesQuery[locationId] = locationCandidatesQuery[locationId] ?? ""
 			await loadLocationCandidates(locationId)
 		} catch (err) {
 			locationMembersKeptLookup[locationId] = {}
+			delete savedMembers[locationId]
 			locationMembersError[locationId] =
 				err instanceof Error ? err.message : "載入地點名單失敗"
 		} finally {
@@ -156,6 +166,7 @@ export const useLocationMembersOnly = (params: {
 		isLocationMembersApplying,
 		getLocationMembersError,
 		getLocationMemberKeptIds,
+		hasLocationMemberChanges,
 		isLocationMemberKept,
 		toggleManyLocationMembers,
 		toggleKeepLocationMember,
@@ -179,6 +190,7 @@ export type LocationMembersPickerSync = Pick<
 	| "isLocationMembersLoading"
 	| "isLocationCandidatesLoading"
 	| "getLocationMembersError"
+	| "hasLocationMemberChanges"
 	| "isLocationMemberKept"
 	| "toggleKeepLocationMember"
 	| "toggleManyLocationMembers"

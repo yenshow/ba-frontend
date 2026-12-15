@@ -32,10 +32,10 @@
 					</header>
 
 					<div class="flex min-h-0 flex-1 flex-col overflow-hidden pr-7 2xl:pr-8">
-						<p v-if="errorMessage" class="mb-3 form-error-text-lg" role="alert">
+						<p v-if="errorMessage" class="mb-3 form-error-text-lg whitespace-pre-line" role="alert">
 							{{ errorMessage }}
 						</p>
-						<div class="grid min-h-0 flex-1 grid-cols-12 gap-4 2xl:gap-5">
+						<div :inert="isSaving" class="grid min-h-0 flex-1 grid-cols-12 gap-4 2xl:gap-5">
 							<!-- 左：主／子群組（卡片樹；inline 改名） -->
 							<aside
 								class="col-span-12 flex max-h-64 min-h-0 flex-col lg:col-span-4 lg:max-h-none"
@@ -129,7 +129,7 @@
 														title="刪除主群組"
 														:aria-label="`刪除主群組 ${main.name || '未命名'}`"
 														:disabled="isSaving"
-														@click="requestDeleteMain(main)"
+														@click="handleRemoveMain(main.uiKey)"
 													/>
 												</div>
 
@@ -193,7 +193,7 @@
 																title="刪除子群組"
 																:aria-label="`刪除子群組 ${child.name || '未命名'}`"
 																:disabled="isSaving"
-																@click.stop="requestDeleteChild(main, child)"
+																@click.stop="handleRemoveChild(main.uiKey, child.uiKey)"
 															/>
 														</li>
 													</ul>
@@ -313,6 +313,7 @@
 		:message="confirmDialogConfig.message"
 		:details="confirmDialogConfig.details"
 		:type="confirmDialogConfig.type"
+		:confirm-text="confirmDialogConfig.confirmText"
 		@confirm="handleConfirmDialog"
 	/>
 
@@ -471,8 +472,8 @@ const {
 	toggleMainExpanded,
 	addMain,
 	handleAddChild,
-	requestDeleteMain,
-	requestDeleteChild,
+	handleRemoveMain,
+	handleRemoveChild,
 	activeChildUiKey,
 	activeChild,
 	activeChildId,
