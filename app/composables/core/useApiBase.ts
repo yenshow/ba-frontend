@@ -20,7 +20,6 @@ import {
 	unwrapYscpSuccessData,
 	YscpApiBusinessError,
 } from "~/utils/apiError"
-import { markApiRateLimitedFromError } from "~/utils/apiRateLimitGate"
 
 type RequestState = {
 	gets: Map<string, Promise<unknown>>
@@ -126,10 +125,6 @@ export const useApiBase = () => {
 				const { handleUnauthorized } = useAuthSession()
 				await handleUnauthorized()
 			})
-		}
-
-		if (statusCode === 429 && process.client) {
-			markApiRateLimitedFromError(error)
 		}
 
 		if (statusCode !== undefined && statusCode !== null) {

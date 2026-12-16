@@ -93,6 +93,7 @@
 					@ignore="handleIgnore"
 					@unignore="handleUnignore"
 					@playback="handleNvrPlayback"
+					@snapshots="handleThermalSnapshots"
 					@previous="goToPreviousPage"
 					@next="goToNextPage"
 				/>
@@ -125,6 +126,12 @@
 		:targets="nvrClipTargets"
 		:alert-at="nvrClipAlertAt"
 	/>
+
+	<ThermalAlarmSnapshotDialog
+		:open="thermalSnapshotOpen"
+		:alert-id="thermalSnapshotAlertId"
+		@close="thermalSnapshotOpen = false"
+	/>
 </template>
 
 <script setup lang="ts">
@@ -135,7 +142,7 @@ import { useAlertLogRbac } from "~/composables/core/useAccessGate"
 import PermissionActionButton from "~/components/common/PermissionActionButton.vue"
 import { useAlertMonitor } from "~/composables/monitoring/useAlertMonitor"
 import { useAlertEventBus } from "~/composables/monitoring/alertMonitor/useAlertEventBus"
-import { useWebSocket } from "~/composables/websocket/useWebSocket"
+import { useWsReconnectSync } from "~/composables/monitoring/useWsReconnectSync"
 import { useErrorHandler } from "~/composables/core/useErrorHandler"
 import { useAlertApi } from "~/composables/systems/alerts/useAlertApi"
 import { EVENT_COALESCE_MS } from "~/utils/realtimeTiming"
@@ -152,6 +159,7 @@ import TimeRangePicker from "~/components/common/TimeRangePicker.vue"
 import AlertListSection from "~/components/alerts/AlertListSection.vue"
 import AlertRuleManagement from "~/components/alerts/AlertRuleManagement.vue"
 import AlertNvrClipPlaybackDialog from "~/components/alerts/AlertNvrClipPlaybackDialog.vue"
+import ThermalAlarmSnapshotDialog from "~/components/fire/ThermalAlarmSnapshotDialog.vue"
 import ConfirmDialog from "~/components/common/ConfirmDialog.vue"
 import PageTabs from "~/components/common/PageTabs.vue"
 import { useDataLoader } from "~/composables/monitoring/useDataLoader"
@@ -196,6 +204,14 @@ const handleNvrPlayback = (alert: Alert) => {
 	nvrClipAlertAt.value = String(alert.created_at || "")
 	nvrClipOpen.value = true
 }
+
+const thermalSnapshotOpen = ref(false)
+const thermalSnapshotAlertId = ref<number | null>(null)
+
+const handleThermalSnapshots = (alert: Alert) => {
+	thermalSnapshotAlertId.value = alert.id
+	thermalSnapshotOpen.value = true
+}
 const {
 	onAlertNew: busOnAlertNew,
 	onAlertUpdated: busOnAlertUpdated,
@@ -204,9 +220,7 @@ const {
 	offAlertUpdated: busOffAlertUpdated,
 	offAlertDailyRollover: busOffAlertDailyRollover,
 } = useAlertEventBus()
-const { isConnected } = useWebSocket()
 const { handleError: handleApiError } = useErrorHandler()
-let wasAlertLogConnected = false
 
 const confirmDialog = useConfirmDialog()
 const showConfirmDialog = computed({
@@ -656,21 +670,11 @@ onMounted(async () => {
 	busOnAlertUpdated(scheduleAlertRefresh)
 	busOnAlertDailyRollover(scheduleAlertRefresh)
 
-	wasAlertLogConnected = isConnected.value
-
 	// 處理 alertId 查詢參數
 	await handleAlertIdQuery()
 })
 
-watch(
-	() => isConnected.value,
-	(connected) => {
-		if (connected && !wasAlertLogConnected) {
-			refreshAlerts()
-		}
-		wasAlertLogConnected = connected
-	}
-)
+useWsReconnectSync({ callback: refreshAlerts })
 
 // 組件卸載時清理
 onUnmounted(() => {

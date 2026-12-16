@@ -9,7 +9,7 @@
 		<div class="flex items-start justify-between gap-2">
 			<div class="min-w-0 flex-1">
 				<div class="flex items-center gap-2">
-					<h3 class="text-lg font-semibold text-white 2xl:text-xl">{{ camera.name }}</h3>
+					<h3 class="text-lg font-semibold text-white 2xl:text-xl">{{ titleText }}</h3>
 					<span
 						:class="[
 							'inline-flex min-w-[2.5rem] items-center justify-center rounded-full px-2 py-0.5 text-xs font-medium backdrop-blur-sm 2xl:text-sm',
@@ -56,6 +56,8 @@ import { formatCameraHostPort, parseCameraRtspUrl } from "~/utils/cameraRtspUtil
 
 interface Props {
 	camera: SurveillanceCamera
+	/** 覆寫顯示名稱（火災雙通道：可見光／熱成像） */
+	displayName?: string
 	isSelected?: boolean
 	showThumbnail?: boolean
 	connectivityStatus?: DeviceConnectivityDisplayStatus
@@ -63,16 +65,20 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+	displayName: "",
 	isSelected: false,
 	showThumbnail: false,
-	connectivityStatus: "unknown",
+	connectivityStatus: "offline",
 	connectivityLoading: false,
 })
 
-const connectivityLabel = computed(() => {
-	if (props.connectivityStatus === "online") return "線上"
-	return props.connectivityStatus === "offline" ? "離線" : "尚未取得狀態"
-})
+const titleText = computed(
+	() => props.displayName.trim() || props.camera.name || `設備 ${props.camera.id}`,
+)
+
+const connectivityLabel = computed(() =>
+	props.connectivityStatus === "online" ? "線上" : "離線",
+)
 
 const connectivityBadgeClass = computed(() => {
 	if (props.connectivityLoading) return "bg-white/20 text-white/70"

@@ -143,6 +143,17 @@ export const buildCameraRtspUrl = (
 	);
 };
 
+/** 可見光 Channels/1xx → 熱成像 Channels/2xx（海康雙光譜） */
+export const deriveThermalRtspUrl = (rtspUrl: string): string => {
+	const raw = String(rtspUrl || "").trim()
+	if (!raw) return ""
+	const next = raw.replace(
+		/\/Channels\/(\d)(\d{2})\b/i,
+		(_m, _ch, stream: string) => `/Channels/2${stream}`,
+	)
+	return next === raw ? "" : next
+}
+
 /** 表單預覽：未填 IP／密碼時保留 ip、密碼佔位 */
 export const previewCameraRtspTemplate = (
 	template: string,

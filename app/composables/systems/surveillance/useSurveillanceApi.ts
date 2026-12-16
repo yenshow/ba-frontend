@@ -51,11 +51,14 @@ export const useSurveillanceApi = () => {
 	};
 
 	/**
-	 * 啟動攝影機串流（MediaMTX），回傳 webrtcUrl
+	 * 啟動攝影機串流（MediaMTX），回傳 webrtcUrl；火災熱成像傳 variant=thermal
 	 */
-	const startCameraStream = async (deviceId: number): Promise<DeviceStreamStartResponse> => {
+	const startCameraStream = async (
+		deviceId: number,
+		options?: { variant?: "visible" | "thermal" },
+	): Promise<DeviceStreamStartResponse> => {
 		try {
-			return await deviceApi.startStream(deviceId);
+			return await deviceApi.startStream(deviceId, options);
 		} catch (error) {
 			surveillanceLogger.error("啟動串流失敗", { deviceId, error });
 			throw error;
@@ -65,9 +68,12 @@ export const useSurveillanceApi = () => {
 	/**
 	 * 停止攝影機串流
 	 */
-	const stopCameraStream = async (deviceId: number): Promise<void> => {
+	const stopCameraStream = async (
+		deviceId: number,
+		options?: { variant?: "visible" | "thermal" },
+	): Promise<void> => {
 		try {
-			await deviceApi.stopStream(deviceId);
+			await deviceApi.stopStream(deviceId, options);
 		} catch (error) {
 			surveillanceLogger.error("停止串流失敗", { deviceId, error });
 			throw error;
@@ -78,10 +84,11 @@ export const useSurveillanceApi = () => {
 	 * 查詢攝影機串流狀態
 	 */
 	const getCameraStreamStatus = async (
-		deviceId: number
+		deviceId: number,
+		options?: { variant?: "visible" | "thermal" },
 	): Promise<DeviceStreamStatusResponse> => {
 		try {
-			return await deviceApi.getStreamStatus(deviceId);
+			return await deviceApi.getStreamStatus(deviceId, options);
 		} catch (error) {
 			surveillanceLogger.error("查詢串流狀態失敗", { deviceId, error });
 			throw error;

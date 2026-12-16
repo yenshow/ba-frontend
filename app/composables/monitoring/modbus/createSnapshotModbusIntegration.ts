@@ -18,7 +18,6 @@ import { useAccessGate } from "~/composables/core/useAccessGate"
 import { useAlertDrivenStatusRefresh } from "~/composables/monitoring/modbus/useAlertDrivenStatusRefresh"
 import type { FeatureKey } from "~/types/license"
 import type { StatusSnapshotQuery } from "~/composables/monitoring/statusSnapshotQuery"
-import { useWsFallbackPolling } from "~/composables/monitoring/useWsFallbackPolling"
 
 type SnapshotStatusResult<TItem> = { items?: TItem[] | null }
 
@@ -187,11 +186,6 @@ export const createSnapshotModbusIntegration = <
 			patchStatusItems((event.items || []) as TItem[])
 		},
 		onReconnect: () => void loadStatusSnapshot(undefined, true),
-	})
-
-	useWsFallbackPolling({
-		callback: () => loadStatusSnapshot(),
-		active: () => snapshotWs.isStarted.value && canSubscribe.value,
 	})
 
 	const handleVisibilityChange = () => {

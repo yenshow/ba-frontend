@@ -71,7 +71,7 @@ import HomeOperationalEvents from "~/components/home/HomeOperationalEvents.vue"
 import PermissionActionButton from "~/components/common/PermissionActionButton.vue"
 import { useErrorHandler } from "~/composables/core/useErrorHandler"
 import { useAccessGate } from "~/composables/core/useAccessGate"
-import { useWsFallbackPolling } from "~/composables/monitoring/useWsFallbackPolling"
+import { useWsReconnectSync } from "~/composables/monitoring/useWsReconnectSync"
 import { useLocationApi } from "~/composables/location/api/useLocationApi"
 import {
 	createEmptyHomeSensorReadings,
@@ -300,7 +300,7 @@ useEnvironmentReadingSubscription((event) => {
 	homeSensors.handleReadingEvent(event, homeSensorCards)
 })
 
-useWsFallbackPolling({
+useWsReconnectSync({
 	callback: () => homeSensors.syncCards(homeSensorCards),
 	active: () => !showEnergyPanel.value,
 })

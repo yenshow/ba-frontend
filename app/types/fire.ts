@@ -88,6 +88,8 @@ export interface FireLocation {
 	equipmentKind?: FireEquipmentKind
 	viewCategory?: string
 	statusPoints?: Record<string, ModbusStatusPointDef>
+	/** 選填：綁定火災檢測攝影機。有綁定時 TMA 警報的 source_id 對齊此地點 */
+	cameraDeviceId?: number | null
 }
 
 export const parseFireLocationCreatedAtMs = (loc: FireLocation): number | null => {

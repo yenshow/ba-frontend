@@ -1,21 +1,20 @@
 /**
- * 未解決警報數量：WebSocket alert:count + 斷線後備 REST（無連線校準）
+ * 未解決警報數量：WebSocket alert:count + 重連後 REST 補一次
  */
 
 import type { AlertSource } from "~/types/alert"
 import type { AlertCountEvent } from "~/types/websocket"
-import { watch, toValue, onScopeDispose } from "vue"
+import { ref, watch, onScopeDispose } from "vue"
 import { logger } from "~/utils/logger"
 import { useAlertApi } from "~/composables/systems/alerts/useAlertApi"
 import { useWebSocket } from "~/composables/websocket/useWebSocket"
 import { useAccessGate } from "~/composables/core/useAccessGate"
-import { useWsFallbackPolling } from "~/composables/monitoring/useWsFallbackPolling"
 import { PERM } from "~/config/permissionCodes"
 import { EVENT_COALESCE_MS } from "~/utils/realtimeTiming"
 
 const countLogger = logger.createLogger("UnresolvedAlertCount")
 
-export const useUnresolvedAlertCount = () => {
+export const useUnresolvedAlertCount = ({ monitor = false } = {}) => {
 	const alertApi = useAlertApi()
 	const { isConnected, on, off } = useWebSocket()
 	const { canLoadFeature, useWsModuleGate } = useAccessGate()
@@ -24,7 +23,7 @@ export const useUnresolvedAlertCount = () => {
 
 	const unresolvedAlertCount = useState<number>("alert-monitor:unresolved-count", () => 0)
 	const isLoadingCount = useState<boolean>("alert-monitor:unresolved-count-loading", () => false)
-	const monitoringAllowed = useState<boolean>("alert-monitor:unresolved-count-monitoring", () => false)
+	const monitoringAllowed = ref(false)
 
 	let handleAlertCount: ((data: AlertCountEvent) => void) | null = null
 	let countDebounceTimer: ReturnType<typeof setTimeout> | null = null
@@ -64,41 +63,11 @@ export const useUnresolvedAlertCount = () => {
 		countDebounceTimer = setTimeout(applyLatestCount, EVENT_COALESCE_MS)
 	}
 
-	useWsFallbackPolling({
-		callback: () => void loadUnresolvedAlertCount(),
-		active: () => monitoringAllowed.value && Boolean(toValue(canSubscribe)),
-	})
-
-	const syncAlertCountSubscription = () => {
-		if (handleAlertCount) {
-			off("alert:count", handleAlertCount)
-		}
-		if (!monitoringAllowed.value || !toValue(canSubscribe) || !isConnected.value) {
-			return
-		}
-		if (handleAlertCount) {
-			on("alert:count", handleAlertCount)
-		}
+	const syncAlertCountSubscription = (ready: boolean) => {
+		if (!handleAlertCount) return
+		off("alert:count", handleAlertCount)
+		if (ready) on("alert:count", handleAlertCount)
 	}
-
-	let wasConnectedForCount = false
-
-	const stopWatch = watch(
-		[() => isConnected.value, canSubscribe, monitoringAllowed] as const,
-		([connected]) => {
-			syncAlertCountSubscription()
-			if (
-				monitoringAllowed.value &&
-				Boolean(toValue(canSubscribe)) &&
-				connected &&
-				!wasConnectedForCount
-			) {
-				void loadUnresolvedAlertCount()
-			}
-			wasConnectedForCount = Boolean(connected)
-		},
-		{ immediate: true },
-	)
 
 	const clearCountDebounce = () => {
 		if (countDebounceTimer) {
@@ -109,6 +78,7 @@ export const useUnresolvedAlertCount = () => {
 	}
 
 	const startAlertCountMonitoring = () => {
+		if (!monitor || monitoringAllowed.value) return
 		if (!canLoadFeature(null, alertGate)) {
 			unresolvedAlertCount.value = 0
 			monitoringAllowed.value = false
@@ -118,7 +88,7 @@ export const useUnresolvedAlertCount = () => {
 
 		handleAlertCount = handleAlertCountEvent
 		monitoringAllowed.value = true
-		syncAlertCountSubscription()
+		if (!isConnected.value || !canSubscribe.value) void loadUnresolvedAlertCount()
 	}
 
 	const stopAlertCountMonitoring = () => {
@@ -130,10 +100,22 @@ export const useUnresolvedAlertCount = () => {
 		clearCountDebounce()
 	}
 
-	onScopeDispose(() => {
-		stopAlertCountMonitoring()
-		stopWatch()
-	})
+	if (monitor) {
+		let refreshPending = false
+		watch(
+			[() => monitoringAllowed.value && canSubscribe.value && isConnected.value, isLoadingCount],
+			([ready, loading], [wasReady]) => {
+				if (ready !== wasReady) {
+					syncAlertCountSubscription(ready)
+					refreshPending = ready
+				}
+				if (!refreshPending || loading) return
+				refreshPending = false
+				void loadUnresolvedAlertCount()
+			},
+		)
+		onScopeDispose(stopAlertCountMonitoring)
+	}
 
 	return {
 		unresolvedAlertCount: readonly(unresolvedAlertCount),

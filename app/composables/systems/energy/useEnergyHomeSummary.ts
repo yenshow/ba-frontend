@@ -1,6 +1,6 @@
 import { useEnergyApi } from "~/composables/systems/energy/useEnergyApi"
 import { useAccessGate } from "~/composables/core/useAccessGate"
-import { useWsFallbackPolling } from "~/composables/monitoring/useWsFallbackPolling"
+import { useWsReconnectSync } from "~/composables/monitoring/useWsReconnectSync"
 import { setupDebouncedRefetchListeners } from "~/composables/websocket/useWebSocket"
 import { PERM } from "~/config/permissionCodes"
 import { EVENT_COALESCE_MS } from "~/utils/realtimeTiming"
@@ -58,7 +58,7 @@ export const useEnergyHomeSummary = () => {
 		{ enabled: canSubscribe }
 	)
 
-	useWsFallbackPolling({
+	useWsReconnectSync({
 		callback: () => refresh(),
 	})
 

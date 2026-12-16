@@ -88,7 +88,16 @@
 							</div>
 						</div>
 
-						<div class="flex h-[160px] flex-col items-stretch justify-center gap-2">
+						<div class="flex min-h-[160px] flex-col items-stretch justify-center gap-2">
+							<PermissionActionButton
+								v-if="canShowThermalSnapshots(alert)"
+								:allowed="true"
+								aria-label="查看火災檢測當時截圖"
+								class="rounded-lg bg-orange-600/80 px-3 py-1.5 text-base text-white enabled:hover:opacity-80 2xl:px-4 2xl:py-2 2xl:text-lg"
+								@click="emit('snapshots', alert)"
+							>
+								當時截圖
+							</PermissionActionButton>
 							<PermissionActionButton
 								v-if="canShowPlayback(alert)"
 								:allowed="canPlayback"
@@ -171,6 +180,7 @@ const emit = defineEmits<{
 	(e: "ignore", alert: Alert): void
 	(e: "unignore", alert: Alert): void
 	(e: "playback", alert: Alert): void
+	(e: "snapshots", alert: Alert): void
 	(e: "previous"): void
 	(e: "next"): void
 }>()
@@ -191,6 +201,9 @@ const hasNvrTrackForAlert = (alert: Alert) => {
 }
 
 const canShowPlayback = (alert: Alert) => canPlayback.value && hasNvrTrackForAlert(alert)
+
+const canShowThermalSnapshots = (alert: Alert) =>
+	alert.source === "fire" && String(alert.dimension_key || "").startsWith("tma:")
 
 watch(
 	() => props.alerts,

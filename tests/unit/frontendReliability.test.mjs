@@ -294,7 +294,7 @@ test("YSOP wall does not start timers when initialization finishes after unmount
 	const pager = { start() { started++ }, stop() {} }
 	loadComposable("let active = false\n" + code.slice(start, end), "undefined", {
 		api: { getSettings: () => pending.promise }, settings: ref({}), gateError: ref(null),
-		loadEnvSnapshot: async () => {}, FALLBACK_POLL_MS: 1000, announcementPager: pager, schedulePager: pager,
+		loadEnvSnapshot: async () => {}, WALL_ENV_REFRESH_MS: 1000, announcementPager: pager, schedulePager: pager,
 		usePolling: () => ({ start() { started++ }, stop() {} }),
 		onMounted: (fn) => { mount = fn }, onBeforeUnmount: (fn) => { unmount = fn },
 		setInterval: () => { started++; return 1 }, clearInterval: () => {},
@@ -305,3 +305,37 @@ test("YSOP wall does not start timers when initialization finishes after unmount
 	await mounted
 	assert.equal(started, 0)
 })
+
+for (const app of ["central", "construction"]) {
+	test(`${app}: useWsReconnectSync syncs once per reconnect, not on first connect`, () => {
+		const code = source(app, "composables/monitoring/useWsReconnectSync.ts")
+		const load = (isConnected, active) => {
+			let onChange
+			let calls = 0
+			const useWsReconnectSync = loadComposable(
+				code.slice(code.indexOf("type UseWsReconnectSyncOptions")),
+				"useWsReconnectSync",
+				{
+					useWebSocket: () => ({ isConnected }),
+					watch: (_source, handler) => ((onChange = handler), () => {}),
+					onScopeDispose: () => {},
+					toValue: (v) => (v && typeof v === "object" && "value" in v ? v.value : v),
+				},
+			)
+			useWsReconnectSync({ callback: () => { calls++ }, active })
+			return { change: (now, before) => onChange(now, before), calls: () => calls }
+		}
+
+		const first = load(ref(false), true)
+		first.change(true, false)
+		assert.equal(first.calls(), 0)
+		first.change(false, true)
+		first.change(true, false)
+		assert.equal(first.calls(), 1)
+
+		const gated = load(ref(true), ref(false))
+		gated.change(false, true)
+		gated.change(true, false)
+		assert.equal(gated.calls(), 0)
+	})
+}

@@ -632,6 +632,13 @@ export function unifiedToPowerZone(zone: UnifiedZone): PowerZone {
 	}
 }
 
+const readFireCameraDeviceId = (config: unknown): number | undefined => {
+	if (!config || typeof config !== "object") return undefined
+	const raw = (config as { cameraDeviceId?: unknown }).cameraDeviceId
+	const n = Number(raw)
+	return Number.isFinite(n) && n > 0 ? Math.trunc(n) : undefined
+}
+
 /**
  * 將統一區域轉換為消防區域
  */
@@ -661,6 +668,7 @@ export function unifiedToFireZone(zone: UnifiedZone): FireZone {
 					equipmentKind: cfg.equipmentKind,
 					viewCategory: cfg.viewCategory,
 					statusPoints: cfg.statusPoints,
+					cameraDeviceId: readFireCameraDeviceId(cfg),
 				} as FireLocation,
 			]
 		}),
@@ -716,6 +724,10 @@ export function fireLocationToUnified(
 					equipmentKind: location.equipmentKind ?? "pump",
 					viewCategory: location.viewCategory ?? "sprinkler",
 					statusPoints,
+					cameraDeviceId:
+						location.cameraDeviceId != null && location.cameraDeviceId > 0
+							? location.cameraDeviceId
+							: null,
 				} as FireSystemConfig,
 			},
 		],

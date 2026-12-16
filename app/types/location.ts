@@ -196,8 +196,11 @@ export interface PowerSystemConfig {
 	statusPoints?: Record<string, ModbusStatusPointDef>;
 }
 
-/** 消防系統配置（欄位與排水相同；以 systemType 區分） */
-export type FireSystemConfig = DrainageSystemConfig;
+/** 消防系統配置（欄位與排水相同；可另綁火災檢測攝影機） */
+export interface FireSystemConfig extends DrainageSystemConfig {
+	/** 火災檢測攝影機 devices.id；有 active TMA 時此點位走 fire 警報 */
+	cameraDeviceId?: number | null;
+}
 
 /** 緊急求救（與消防／排水相同點位結構；預設檢視分類 sos） */
 export type EmergencyRescueSystemConfig = DrainageSystemConfig;

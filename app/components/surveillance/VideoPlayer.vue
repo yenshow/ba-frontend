@@ -182,7 +182,11 @@ const connectWhep = async (whepUrl: string, previousPc: RTCPeerConnection | null
 	})
 	if (!response.ok) {
 		nextPc.close()
-		throw new Error(`WHEP 失敗: ${response.status}`)
+		const hint =
+			response.status === 400
+				? "（常見：來源為 H.265，瀏覽器 WebRTC 需 H.264；火災檢測請改子碼流 Channels/102 或機內改 H.264）"
+				: ""
+		throw new Error(`WHEP 失敗: ${response.status}${hint}`)
 	}
 	const answerSdp = await response.text()
 	await nextPc.setRemoteDescription(new RTCSessionDescription({ type: "answer", sdp: answerSdp }))

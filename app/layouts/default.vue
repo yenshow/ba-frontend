@@ -16,6 +16,23 @@
 			@next="cameraPopup.handleNext"
 			@reload-stream="cameraPopup.handleReloadStream"
 		/>
+		<ThermalTmaPopup
+			:open="thermalTmaPopup.state.open"
+			:device-name="thermalTmaPopup.state.deviceName"
+			:zone-name="thermalTmaPopup.state.zoneName"
+			:location-name="thermalTmaPopup.state.locationName"
+			:message="thermalTmaPopup.state.message"
+			:visible-webrtc-url="thermalTmaPopup.state.visible.webrtcUrl"
+			:visible-stream-status="thermalTmaPopup.state.visible.streamStatus"
+			:visible-stream-error="thermalTmaPopup.state.visible.streamError"
+			:thermal-webrtc-url="thermalTmaPopup.state.thermal.webrtcUrl"
+			:thermal-stream-status="thermalTmaPopup.state.thermal.streamStatus"
+			:thermal-stream-error="thermalTmaPopup.state.thermal.streamError"
+			:can-open-live="thermalTmaPopup.canOpenLive.value"
+			@close="thermalTmaPopup.handleClose"
+			@reload-visible="thermalTmaPopup.reloadVisible"
+			@reload-thermal="thermalTmaPopup.reloadThermal"
+		/>
 		<AccessEventCameraPopup
 			:open="accessEventCameraPopup.state.open"
 			:item="accessEventCameraPopup.state.item"
@@ -50,20 +67,23 @@ import AppHeader from "~/components/common/AppHeader.vue";
 import ToastContainer from "~/components/common/ToastContainer.vue";
 import AlertCameraLinkagePopup from "~/components/alerts/AlertCameraLinkagePopup.vue";
 import AccessEventCameraPopup from "~/components/people-counting/AccessEventCameraPopup.vue";
+import ThermalTmaPopup from "~/components/fire/ThermalTmaPopup.vue";
 import { useAuth } from "~/composables/core/useAuth";
 import { useAlertMonitor } from "~/composables/monitoring/useAlertMonitor";
 import { useAlertCameraLinkagePopup } from "~/composables/monitoring/useAlertCameraLinkagePopup";
 import { useAccessEventCameraPopup } from "~/composables/monitoring/useAccessEventCameraPopup";
+import { useThermalTmaPopup } from "~/composables/monitoring/useThermalTmaPopup";
 import { useVehicleBarrierCameraPopup } from "~/composables/monitoring/useVehicleBarrierCameraPopup";
 import { useWebSocket } from "~/composables/websocket/useWebSocket";
 import { useWebSocketLifecycle } from "~/composables/websocket/useWebSocketLifecycle";
 import { ACCESS_EVENT_CAMERA_POPUP_MS } from "~/utils/realtimeTiming";
 
 const { user } = useAuth();
-const { startMonitoring, stopMonitoring } = useAlertMonitor();
+const { startMonitoring, stopMonitoring } = useAlertMonitor({ monitor: true });
 const { isConnected } = useWebSocket();
 const cameraPopup = useAlertCameraLinkagePopup();
 const accessEventCameraPopup = useAccessEventCameraPopup();
+const thermalTmaPopup = useThermalTmaPopup();
 const vehicleBarrierCameraPopup = useVehicleBarrierCameraPopup();
 const { start: startWebSocketLifecycle, stop: stopWebSocketLifecycle } = useWebSocketLifecycle();
 
@@ -81,10 +101,12 @@ watch(
 			cameraPopup.start();
 			accessEventCameraPopup.start();
 			vehicleBarrierCameraPopup.start();
+			thermalTmaPopup.start();
 		} else {
 			cameraPopup.stop();
 			accessEventCameraPopup.stop();
 			vehicleBarrierCameraPopup.stop();
+			thermalTmaPopup.stop();
 		}
 	},
 	{ immediate: true }
@@ -96,5 +118,6 @@ onBeforeUnmount(() => {
 	cameraPopup.stop();
 	accessEventCameraPopup.stop();
 	vehicleBarrierCameraPopup.stop();
+	thermalTmaPopup.stop();
 });
 </script>

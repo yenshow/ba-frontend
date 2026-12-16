@@ -12,10 +12,7 @@ const routeBlockPlugin = "vue-router/volar/sfc-route-blocks"
 
 /** 僅 monorepo `nuxt dev`；Vercel／獨立 frontend repo 沒有此檔，略過 */
 const socketIoProxyFile = resolve(process.cwd(), "../scripts/nuxtSocketIoUpgradeProxy.mjs")
-const {
-	attachSocketIoUpgradeProxy = () => false,
-	socketIoUpgradeVitePlugin = () => ({ name: "ba-socketio-upgrade-proxy-noop" }),
-} = existsSync(socketIoProxyFile)
+const { attachSocketIoUpgradeProxy = () => false } = existsSync(socketIoProxyFile)
 	? await import(pathToFileURL(socketIoProxyFile).href)
 	: {}
 
@@ -77,7 +74,6 @@ export default defineNuxtConfig({
 	// cardQrUtils 使用 CJS 套件 qrcode；dev 預先 bundle 避免整頁重載
 	// Socket.IO：僅 scripts/nuxtSocketIoUpgradeProxy（勿再掛 vite.server.proxy，會搶 upgrade）
 	vite: {
-		plugins: [socketIoUpgradeVitePlugin()],
 		optimizeDeps: {
 			include: ["qrcode"],
 		},
@@ -119,9 +115,8 @@ export default defineNuxtConfig({
 
 	runtimeConfig: {
 		public: {
-			// 同機部署：同源 /api，由 Nitro routeRules 代理至後端
+			// 同機部署：同源 /api，由 Nitro server route（server/routes/api）代理至後端
 			apiBase: "/api",
-			websocketUrl: "",
 			secureCookie: undefined,
 			productCode: "YS One Platform",
 			appVersion: productVersion.version,
@@ -133,9 +128,6 @@ export default defineNuxtConfig({
 		// Nitro timing can inject a missing relative helper into standalone server chunks.
 		...(process.env.NODE_ENV === "production" ? { timing: false } : {}),
 		routeRules: {
-			"/api/**": {
-				proxy: "http://127.0.0.1:4000/api/**",
-			},
 			...toLegacyRouteRedirectRules(),
 		},
 	},

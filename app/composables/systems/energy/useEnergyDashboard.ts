@@ -1,7 +1,6 @@
 import { useEnergyApi } from "~/composables/systems/energy/useEnergyApi"
-import { useWsFallbackPolling } from "~/composables/monitoring/useWsFallbackPolling"
+import { useWsReconnectSync } from "~/composables/monitoring/useWsReconnectSync"
 import { useAuth } from "~/composables/core/useAuth"
-import { FALLBACK_POLL_MS } from "~/utils/realtimeTiming"
 import type {
 	EnergyDashboardSummary,
 	EnergyMeterRankingItem,
@@ -172,9 +171,8 @@ export const useEnergyDashboard = () => {
 	const setEnergyTrendRange = (range: string) => loadTrend("energy", range)
 	const setWaterTrendRange = (range: string) => loadTrend("water", range)
 
-	useWsFallbackPolling({
+	useWsReconnectSync({
 		callback: () => refreshAll({ silent: true }),
-		interval: FALLBACK_POLL_MS,
 	})
 
 	const canReportFull = useHasPermission(PERM.energy.reportFull)

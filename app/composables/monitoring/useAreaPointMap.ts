@@ -2,7 +2,6 @@ import { computed, onScopeDispose, ref, watch, type ComputedRef, type Ref } from
 import { useAuth } from "~/composables/core/useAuth"
 import { useLicense } from "~/composables/core/useLicense"
 import { useAccessGate, useAreaPointMapRbac } from "~/composables/core/useAccessGate"
-import { useWsFallbackPolling } from "~/composables/monitoring/useWsFallbackPolling"
 import { PERM } from "~/config/permissionCodes"
 import type { SystemType, UnifiedLocation, UnifiedZone } from "~/types/location"
 import { getSystemTypeLabel } from "~/types/location"
@@ -632,11 +631,6 @@ export const useAreaPointMap = (options: {
 			),
 		)
 	}
-
-	useWsFallbackPolling({
-		callback: () => ensureAllStatusSnapshotsLoaded(true),
-		active: () => !selectedSystemType.value && hasAnyStatusReadPath(),
-	})
 
 	const stopAllSystemSnapshotSync = () => {
 		for (const system of AREA_POINT_MODBUS_SYSTEMS) snapshotSystemStops[system]()

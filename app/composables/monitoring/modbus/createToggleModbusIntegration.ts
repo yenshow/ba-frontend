@@ -25,7 +25,6 @@ import {
 	TOGGLE_ROUNDTRIP_DELAY_MS,
 	TOGGLE_SNAPSHOT_HOLD_MS,
 } from "~/utils/realtimeTiming"
-import { useWsFallbackPolling } from "~/composables/monitoring/useWsFallbackPolling"
 
 export type ToggleModbusSnapshotApplyArgs<TLocationStatus, TSnapshotItem> = {
 	status: TLocationStatus
@@ -386,11 +385,6 @@ export const createToggleModbusIntegration = <
 			applySnapshotItems((event.items || []) as TSnapshotItem[])
 		},
 		onReconnect: () => void loadAllLocationStatuses(undefined, true),
-	})
-
-	useWsFallbackPolling({
-		callback: () => loadAllLocationStatuses(),
-		active: () => snapshotWs.isStarted.value && canSubscribe.value,
 	})
 
 	const startSnapshotSync = () => snapshotWs.start()

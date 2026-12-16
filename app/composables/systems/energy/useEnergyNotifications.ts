@@ -1,5 +1,5 @@
 import { useEnergyApi } from "~/composables/systems/energy/useEnergyApi"
-import { useWsFallbackPolling } from "~/composables/monitoring/useWsFallbackPolling"
+import { useWsReconnectSync } from "~/composables/monitoring/useWsReconnectSync"
 import type { EnergyAlertDisplayItem } from "~/types/energy"
 
 export const useEnergyNotifications = () => {
@@ -22,7 +22,7 @@ export const useEnergyNotifications = () => {
 		}
 	}
 
-	useWsFallbackPolling({
+	useWsReconnectSync({
 		callback: () => refreshNotifications(),
 	})
 

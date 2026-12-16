@@ -8,7 +8,6 @@ import {
 	getHeatIndexDerivedResultFromReading,
 } from "~/utils/environmentDerivedMetrics"
 import type { MonitoringUiStatus } from "~/utils/monitoringStatus"
-import { FALLBACK_POLL_MS } from "~/utils/realtimeTiming"
 import {
 	ENV_METRIC_META,
 	WALL_ENV_SNAPSHOT_STATE_KEY,
@@ -26,6 +25,8 @@ import {
 	normalizeEnvSnapshotResponse,
 } from "~/composables/systems/multimedia/multimediaWallShared"
 
+/** 電視牆不依賴 WS，固定間隔重讀環境快照 */
+const WALL_ENV_REFRESH_MS = 30_000
 const VIDEO_EXTS = new Set(["mp4", "webm", "mov", "m4v", "ogv", "ogg"])
 const isValidDateKey = (v: unknown): v is string =>
 	typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)
@@ -191,7 +192,7 @@ export const useMultimediaWallDashboard = () => {
 	)
 
 	let clockTimer: ReturnType<typeof setInterval> | null = null
-	const polling = usePolling({ callback: loadEnvSnapshot, interval: FALLBACK_POLL_MS })
+	const polling = usePolling({ callback: loadEnvSnapshot, interval: WALL_ENV_REFRESH_MS })
 
 	onMounted(async () => {
 		active = true

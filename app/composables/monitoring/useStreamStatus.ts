@@ -1,6 +1,6 @@
 /**
  * 影像監視狀態統一管理（WebRTC 串流 + reference counting）
- * - 一般攝影機：viewKey = cam:{deviceId}
+ * - 一般攝影機：viewKey = cam:{deviceId}；火災熱成像 = cam:{deviceId}:thermal
  * - NVR 虛擬通道：viewKey = nvr:{nvrId}:{proxyChannelId}
  */
 
@@ -13,10 +13,11 @@ import {
 	cameraViewKey,
 	nvrChannelViewKey,
 	parseSurveillanceViewKey,
+	type CameraStreamVariant,
 } from "~/utils/surveillanceViewKey"
 
 export type AddMonitorViewInput =
-	| { kind: "camera"; deviceId: number }
+	| { kind: "camera"; deviceId: number; variant?: CameraStreamVariant; title?: string }
 	| {
 			kind: "nvr"
 			nvrId: number
@@ -44,13 +45,17 @@ export const useStreamStatus = () => {
 	const STREAM_START_ERROR = "啟動串流失敗，請確認設備設定與 MediaMTX 已啟動"
 
 	const resolveViewKey = (input: AddMonitorViewInput): string => {
-		if (input.kind === "camera") return cameraViewKey(input.deviceId)
+		if (input.kind === "camera") {
+			return cameraViewKey(input.deviceId, input.variant === "thermal" ? "thermal" : "visible")
+		}
 		return nvrChannelViewKey(input.nvrId, input.proxyChannelId)
 	}
 
 	const startStreamForInput = async (input: AddMonitorViewInput) => {
 		if (input.kind === "camera") {
-			return await surveillanceApi.startCameraStream(input.deviceId)
+			return await surveillanceApi.startCameraStream(input.deviceId, {
+				variant: input.variant === "thermal" ? "thermal" : "visible",
+			})
 		}
 		return await nvrApi.startChannelStream(input.nvrId, input.proxyChannelId)
 	}
@@ -59,7 +64,9 @@ export const useStreamStatus = () => {
 		const parsed = parseSurveillanceViewKey(viewKey)
 		if (!parsed) return
 		if (parsed.kind === "camera") {
-			await surveillanceApi.stopCameraStream(parsed.deviceId)
+			await surveillanceApi.stopCameraStream(parsed.deviceId, {
+				variant: parsed.variant,
+			})
 			return
 		}
 		await nvrApi.stopChannelStream(parsed.nvrId, parsed.proxyChannelId)
@@ -84,7 +91,7 @@ export const useStreamStatus = () => {
 				viewKey,
 				deviceId: input.kind === "camera" ? input.deviceId : input.nvrId,
 				proxyChannelId: input.kind === "nvr" ? input.proxyChannelId : undefined,
-				title: input.kind === "nvr" ? input.title : undefined,
+				title: input.title,
 				position: views.length,
 				webrtcUrl: existing.webrtcUrl,
 				webrtcPort: existing.webrtcPort,
@@ -98,7 +105,7 @@ export const useStreamStatus = () => {
 			viewKey,
 			deviceId: input.kind === "camera" ? input.deviceId : input.nvrId,
 			proxyChannelId: input.kind === "nvr" ? input.proxyChannelId : undefined,
-			title: input.kind === "nvr" ? input.title : undefined,
+			title: input.title,
 			position: views.length,
 			streamStatus: "loading",
 		}
@@ -133,7 +140,9 @@ export const useStreamStatus = () => {
 			await stopStreamForViewKey(viewKey).catch(() => {})
 			const data =
 				parsed.kind === "camera"
-					? await surveillanceApi.startCameraStream(parsed.deviceId)
+					? await surveillanceApi.startCameraStream(parsed.deviceId, {
+							variant: parsed.variant,
+						})
 					: await nvrApi.startChannelStream(parsed.nvrId, parsed.proxyChannelId)
 			monitorViews.updateMonitorView(viewKey, {
 				webrtcUrl: data.webrtcUrl,

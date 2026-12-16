@@ -1,9 +1,9 @@
 import { useEnergyApi } from "~/composables/systems/energy/useEnergyApi"
 import { useAccessGate } from "~/composables/core/useAccessGate"
-import { useWsFallbackPolling } from "~/composables/monitoring/useWsFallbackPolling"
+import { useWsReconnectSync } from "~/composables/monitoring/useWsReconnectSync"
 import { setupDebouncedRefetchListeners } from "~/composables/websocket/useWebSocket"
 import { PERM } from "~/config/permissionCodes"
-import { EVENT_COALESCE_MS, FALLBACK_POLL_MS } from "~/utils/realtimeTiming"
+import { EVENT_COALESCE_MS } from "~/utils/realtimeTiming"
 import type { EnergyMeteringMeter } from "~/types/energy"
 
 export const useEnergyMetering = () => {
@@ -44,9 +44,8 @@ export const useEnergyMetering = () => {
 		{ enabled: canSubscribe }
 	)
 
-	useWsFallbackPolling({
+	useWsReconnectSync({
 		callback: () => refresh({ silent: true }),
-		interval: FALLBACK_POLL_MS,
 	})
 
 	onScopeDispose(stopWsRefetch)

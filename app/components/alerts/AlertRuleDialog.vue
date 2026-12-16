@@ -339,6 +339,9 @@
 									class="rounded-2xl border border-white/10 bg-white/5 p-4"
 								>
 									<p class="mb-3 text-sm font-medium text-white/90">攝影機連動</p>
+									<p v-if="form.source === 'fire'" class="mb-3 text-xs text-white/60">
+										這裡的攝影機是規則連動的即時影像或回放。火災檢測測溫另跳該機即時串流；熱成像／可見光截圖只在警示紀錄「當時截圖」，兩者分開。
+									</p>
 									<label class="flex items-center gap-3 text-sm text-white/80">
 										<input v-model="cameraLinkage.enabled" type="checkbox" class="h-4 w-4" />
 										<span>啟用攝影機彈窗</span>

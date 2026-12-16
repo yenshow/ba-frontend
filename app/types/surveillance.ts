@@ -32,7 +32,7 @@ export type PlaybackZoomHours = 24 | 12 | 6
 
 /**
  * 監控畫面配置（WebRTC：加入畫面時呼叫 stream/start 取得 webrtcUrl）
- * viewKey：`cam:{deviceId}` 或 `nvr:{nvrId}:{proxyChannelId}`
+ * viewKey：`cam:{deviceId}`、`cam:{deviceId}:thermal` 或 `nvr:{nvrId}:{proxyChannelId}`
  */
 export interface MonitorView {
 	viewKey: string

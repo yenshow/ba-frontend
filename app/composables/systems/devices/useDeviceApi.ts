@@ -98,23 +98,29 @@ export const useDeviceApi = () => {
 			return request<DeviceConnectivitySnapshotResponse>(path, { timeout: 20000 });
 		},
 
-		// 啟動攝影機串流（MediaMTX path），回傳 webrtcUrl
-		startStream: (id: number) => {
-			return request<DeviceStreamStartResponse>(`/devices/${id}/stream/start`, {
+		// 啟動攝影機串流（MediaMTX path），回傳 webrtcUrl；火災檢測可傳 variant=thermal
+		startStream: (id: number, options?: { variant?: "visible" | "thermal" }) => {
+			const q =
+				options?.variant === "thermal" ? "?variant=thermal" : "";
+			return request<DeviceStreamStartResponse>(`/devices/${id}/stream/start${q}`, {
 				method: "POST"
 			});
 		},
 
 		// 停止攝影機串流
-		stopStream: (id: number) => {
-			return request<{ message?: string }>(`/devices/${id}/stream/stop`, {
+		stopStream: (id: number, options?: { variant?: "visible" | "thermal" }) => {
+			const q =
+				options?.variant === "thermal" ? "?variant=thermal" : "";
+			return request<{ message?: string }>(`/devices/${id}/stream/stop${q}`, {
 				method: "POST"
 			});
 		},
 
 		// 查詢攝影機串流狀態
-		getStreamStatus: (id: number) => {
-			return request<DeviceStreamStatusResponse>(`/devices/${id}/stream/status`);
+		getStreamStatus: (id: number, options?: { variant?: "visible" | "thermal" }) => {
+			const q =
+				options?.variant === "thermal" ? "?variant=thermal" : "";
+			return request<DeviceStreamStatusResponse>(`/devices/${id}/stream/status${q}`);
 		},
 
 		// 更新設備

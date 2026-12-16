@@ -3,7 +3,7 @@ import {
 	useEnvironmentSensors,
 	type EnvironmentSensorsOptions,
 } from "~/composables/systems/environment/useEnvironmentLive"
-import { useWsFallbackPolling } from "~/composables/monitoring/useWsFallbackPolling"
+import { useWsReconnectSync } from "~/composables/monitoring/useWsReconnectSync"
 
 const isDocumentVisible = () =>
 	typeof document === "undefined" || document.visibilityState === "visible"
@@ -21,7 +21,7 @@ export const useEnvironmentDataCoordinator = (options: EnvironmentSensorsOptions
 		sensors.syncAllLocationsFromSnapshots()
 	}
 
-	useWsFallbackPolling({ callback: reconcileFromSnapshots })
+	useWsReconnectSync({ callback: reconcileFromSnapshots })
 
 	const hydrateAllLocations = async (force = true) => {
 		isHydrating.value = true

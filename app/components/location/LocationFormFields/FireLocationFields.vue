@@ -165,11 +165,29 @@
 				</div>
 			</div>
 		</template>
+		<label class="flex min-w-0 flex-col gap-2 text-sm text-white/80 2xl:gap-2.5 2xl:text-base">
+			<span>火災檢測攝影機</span>
+			<FilterDropdown
+				:model-value="cameraDeviceIdStr"
+				:options="cameraOptions"
+				placeholder="不綁定"
+				aria-label="綁定火災檢測攝影機"
+				@update:model-value="handleCameraDeviceChange"
+			/>
+			<p class="text-xs text-white/50">
+				選填。綁定後高溫警報會對齊此地點（點位圖與警報規則）。規則上的攝影機連動仍是即時影像，與此處事件截圖不同。
+			</p>
+		</label>
 	</div>
 </template>
 
 <script setup lang="ts">
 import { formatDeviceSelectLabel } from "~/utils/deviceSelectLabel"
+import { useDeviceApi } from "~/composables/systems/devices/useDeviceApi"
+import {
+	CAMERA_MODEL_CATEGORY_FIRE_DETECTION,
+	filterCameraDevicesByCategory,
+} from "~/utils/cameraModelCategories"
 import type { FireLocation } from "~/types/fire"
 import type { DrainageLocation } from "~/types/drainage"
 import type { Device } from "~/types/device"
@@ -448,6 +466,41 @@ watch(
 
 const handleChange = () => {
 	emit("update", buildFireLocation())
+}
+
+const fireCameras = ref<Device[]>([])
+const deviceApi = useDeviceApi()
+
+onMounted(async () => {
+	try {
+		const result = await deviceApi.getDevices({ type_code: "camera", limit: 200 })
+		fireCameras.value = filterCameraDevicesByCategory(
+			result.devices || [],
+			CAMERA_MODEL_CATEGORY_FIRE_DETECTION,
+		)
+	} catch {
+		fireCameras.value = []
+	}
+})
+
+const cameraDeviceIdStr = computed(() =>
+	localLocation.value.cameraDeviceId && localLocation.value.cameraDeviceId > 0
+		? String(localLocation.value.cameraDeviceId)
+		: "",
+)
+
+const cameraOptions = computed(() => [
+	{ value: "", label: "不綁定" },
+	...fireCameras.value.map((d) => ({
+		value: String(d.id),
+		label: formatDeviceSelectLabel(d),
+	})),
+])
+
+const handleCameraDeviceChange = (value: string) => {
+	const n = Number(value)
+	localLocation.value.cameraDeviceId = Number.isFinite(n) && n > 0 ? n : undefined
+	handleChange()
 }
 
 const deviceOptions = computed(() => {

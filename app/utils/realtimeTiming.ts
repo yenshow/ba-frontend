@@ -1,5 +1,5 @@
 /**
- * 即時／WebSocket／後備輪詢 Timing SSOT（前端）
+ * 即時／WebSocket Timing SSOT（前端）
  * @see docs/30-contracts/websocket.md
  */
 
@@ -8,9 +8,6 @@ export const SOCKET_CLIENT_TIMEOUT_MS = 20_000
 export const SOCKET_RECONNECTION_DELAY_MS = 1000
 export const SOCKET_RECONNECTION_DELAY_MAX_MS = 5000
 export const SOCKET_RANDOMIZATION_FACTOR = 0.5
-
-/** WS 斷線後備（唯一業務後備間隔） */
-export const FALLBACK_POLL_MS = 30_000
 
 /** 後端 BitStore 新鮮度語意（快照 discrete／coil；僅文件對齊，前端不直連 store） */
 export const BIT_STORE_FRESHNESS_MS = 2000

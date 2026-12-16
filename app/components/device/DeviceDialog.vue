@@ -437,8 +437,15 @@
 									/>
 								</label>
 								<div class="text-xs text-white/60 2xl:text-sm">
-									RTSP URL 預覽：
+									{{ isFireDetectionCamera ? "可見光 RTSP 預覽：" : "RTSP URL 預覽：" }}
 									<span class="break-all">{{ cameraRtspPreview }}</span>
+								</div>
+								<div
+									v-if="isFireDetectionCamera && cameraThermalRtspPreview"
+									class="text-xs text-white/60 2xl:text-sm"
+								>
+									熱成像 RTSP 預覽（Channels/2xx，瀏覽器建議子碼流 H.264）：
+									<span class="break-all">{{ cameraThermalRtspPreview }}</span>
 								</div>
 							</template>
 
@@ -980,6 +987,7 @@ import {
 	DEVICE_IPV4_HOST_PATTERN,
 	buildCameraRtspUrl,
 	previewCameraRtspTemplate,
+	deriveThermalRtspUrl,
 	parseCameraRtspUrl,
 	normalizeCameraRtspPort,
 	isTpLinkStyleTemplate,
@@ -989,6 +997,7 @@ import {
 	type TpLinkStreamPath,
 } from "~/utils/cameraRtspUtils"
 import {
+	CAMERA_MODEL_CATEGORY_FIRE_DETECTION,
 	CAMERA_MODEL_CATEGORY_NVR,
 	CAMERA_MODEL_CATEGORY_OPTIONS,
 } from "~/utils/cameraModelCategories"
@@ -1084,7 +1093,13 @@ const cameraGroup = ref<string>("")
 const cameraCategoryCode = ref("")
 const isNvrCameraCategory = computed(
 	() =>
-		props.deviceTypeCode === "camera" && cameraCategoryCode.value === CAMERA_MODEL_CATEGORY_NVR
+		props.deviceTypeCode === "camera" &&
+		cameraCategoryCode.value === CAMERA_MODEL_CATEGORY_NVR,
+)
+const isFireDetectionCamera = computed(
+	() =>
+		props.deviceTypeCode === "camera" &&
+		cameraCategoryCode.value === CAMERA_MODEL_CATEGORY_FIRE_DETECTION,
 )
 const isSoyalLinkCategorySelected = computed(() => {
 	if (props.deviceTypeCode !== "access_control") return false
@@ -1140,6 +1155,9 @@ const cameraRtspPreview = computed(() =>
 		cameraChannel.value,
 		cameraPort.value
 	)
+)
+const cameraThermalRtspPreview = computed(() =>
+	isFireDetectionCamera.value ? deriveThermalRtspUrl(cameraRtspPreview.value) : "",
 )
 
 const sensorProtocolOptions = [
