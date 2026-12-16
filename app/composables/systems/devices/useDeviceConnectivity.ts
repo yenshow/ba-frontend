@@ -12,13 +12,11 @@ const toSortedUniqueIds = (ids: number[]) => {
 const labels: Readonly<Record<DeviceConnectivityDisplayStatus, string>> = {
 	online: "線上",
 	offline: "離線",
-	unknown: "尚未取得狀態",
 }
 
 const badgeClasses: Record<DeviceConnectivityDisplayStatus, string> = {
 	online: "bg-sky-500/20 text-sky-200",
 	offline: "bg-zinc-500/20 text-zinc-200",
-	unknown: "bg-white/10 text-white/65",
 }
 
 export const useDeviceConnectivity = (options?: { debounceMs?: number }) => {
@@ -34,7 +32,7 @@ export const useDeviceConnectivity = (options?: { debounceMs?: number }) => {
 	const getBadgeClass = (status: DeviceConnectivityDisplayStatus) => badgeClasses[status]
 
 	const getStatus = (deviceId: number): DeviceConnectivityDisplayStatus => {
-		return connectivityByDeviceId.value[deviceId] ?? "unknown"
+		return connectivityByDeviceId.value[deviceId] ?? "offline"
 	}
 
 	const isLoading = (deviceId: number) => Boolean(isLoadingByDeviceId.value[deviceId])

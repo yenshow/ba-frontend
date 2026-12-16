@@ -14,7 +14,7 @@ import { useWebSocketLifecycle } from "~/composables/websocket/useWebSocketLifec
 import BottomNavigation from "~/components/common/BottomNavigation.vue";
 
 const { user } = useAuth();
-const { startMonitoring, stopMonitoring } = useAlertMonitor();
+const { startMonitoring, stopMonitoring } = useAlertMonitor({ monitor: true });
 const { start: startWebSocketLifecycle, stop: stopWebSocketLifecycle } = useWebSocketLifecycle();
 
 startWebSocketLifecycle();

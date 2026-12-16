@@ -41,26 +41,9 @@ let globalStatus = ref<WebSocketStatus>("disconnected");
 let globalConnectionError = ref<string | null>(null);
 const globalEventListeners = new Map<string, Set<Function>>();
 
-const stripTrailingApi = (u: string) => u.replace(/\/api\/?$/, "");
-
-/** 相對 apiBase 時走當前頁 origin（Nuxt 代理 `/socket.io`），勿直連後端 :4000。 */
-const resolveWebsocketConnectUrl = (): string => {
-	const config = useRuntimeConfig();
-	const explicit = String(config.public.websocketUrl || "").trim();
-	if (explicit) return explicit;
-
-	const apiBase = String(config.public.apiBase || "/api");
-	if (apiBase.startsWith("http")) {
-		try {
-			return new URL(stripTrailingApi(apiBase)).origin;
-		} catch {
-			return stripTrailingApi(apiBase);
-		}
-	}
-
-	if (process.client) return window.location.origin;
-	return "";
-};
+/** 只連當前頁 origin：前端 server 把 `/socket.io` upgrade 轉到後端（見 websocket.md §1）。 */
+const resolveWebsocketConnectUrl = (): string =>
+	process.client ? window.location.origin : "";
 
 const reattachTrackedListeners = () => {
 	if (!globalSocket) return;

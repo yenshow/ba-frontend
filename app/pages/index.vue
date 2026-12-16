@@ -89,7 +89,7 @@ import FilterDropdown from "~/components/common/FilterDropdown.vue";
 import { useLocationApi } from "~/composables/location/api/useLocationApi";
 import { useDeviceApi } from "~/composables/systems/devices/useDeviceApi";
 import { useErrorHandler } from "~/composables/core/useErrorHandler";
-import { useWsFallbackPolling } from "~/composables/monitoring/useWsFallbackPolling";
+import { useWsReconnectSync } from "~/composables/monitoring/useWsReconnectSync";
 import {
 	createEmptyHomeSensorReadings,
 	useEnvironmentHomeSensors,
@@ -377,7 +377,7 @@ useEnvironmentReadingSubscription(event =>
 
 const loadSensorData = () => homeSensors.bootstrapCard(environmentHomeCard);
 
-useWsFallbackPolling({
+useWsReconnectSync({
 	callback: () => homeSensors.syncCard(environmentHomeCard)
 });
 

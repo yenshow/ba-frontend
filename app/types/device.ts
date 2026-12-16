@@ -12,7 +12,7 @@ export type DeviceTypeCode =
 // 設備連線狀態（設備本體）
 // UI 僅顯示線上/離線；讀取中由前端 spinner 呈現
 export type DeviceConnectivityStatus = "online" | "offline";
-export type DeviceConnectivityDisplayStatus = DeviceConnectivityStatus | "unknown";
+export type DeviceConnectivityDisplayStatus = DeviceConnectivityStatus;
 
 export interface DeviceConnectivitySnapshotItem {
 	device_id: number;
@@ -167,6 +167,8 @@ export interface CameraDeviceConfig extends DeviceConfigBase {
 	type: "camera";
 	/** RTSP URL（串流攝影機必填）；NVR（is_nvr）省略 */
 	rtsp_url?: string;
+	/** 火災檢測熱成像 RTSP（可省略；可由可見光 Channels/1xx 推導 2xx） */
+	thermal_rtsp_url?: string;
 	host?: string;
 	ip_address?: string;
 	/** 串流＝RTSP 埠（預設 554）；NVR＝ISAPI HTTP 埠（預設 80） */

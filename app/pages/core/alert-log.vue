@@ -119,7 +119,7 @@ import { useAlertLogRbac } from "~/composables/core/useAccessGate";
 import PermissionActionButton from "~/components/common/PermissionActionButton.vue";
 import { useAlertMonitor } from "~/composables/monitoring/useAlertMonitor";
 import { useAlertEventBus } from "~/composables/monitoring/alertMonitor/useAlertEventBus";
-import { useWebSocket } from "~/composables/websocket/useWebSocket";
+import { useWsReconnectSync } from "~/composables/monitoring/useWsReconnectSync";
 import { useErrorHandler } from "~/composables/core/useErrorHandler";
 import { useAlertApi } from "~/composables/systems/alerts/useAlertApi";
 import { EVENT_COALESCE_MS } from "~/utils/realtimeTiming";
@@ -182,9 +182,7 @@ const {
 	offAlertUpdated: busOffAlertUpdated,
 	offAlertDailyRollover: busOffAlertDailyRollover
 } = useAlertEventBus();
-const { isConnected } = useWebSocket();
 const { handleError: handleApiError } = useErrorHandler();
-let wasAlertLogConnected = false;
 
 const confirmDialog = useConfirmDialog();
 const showConfirmDialog = computed({
@@ -640,21 +638,11 @@ onMounted(async () => {
 	busOnAlertUpdated(scheduleAlertRefresh);
 	busOnAlertDailyRollover(scheduleAlertRefresh);
 
-	wasAlertLogConnected = isConnected.value;
-
 	// 處理 alertId 查詢參數
 	await handleAlertIdQuery();
 });
 
-watch(
-	() => isConnected.value,
-	connected => {
-		if (connected && !wasAlertLogConnected) {
-			refreshAlerts();
-		}
-		wasAlertLogConnected = connected;
-	}
-);
+useWsReconnectSync({ callback: refreshAlerts });
 
 // 組件卸載時清理
 onUnmounted(() => {

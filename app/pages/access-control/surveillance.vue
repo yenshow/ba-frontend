@@ -193,13 +193,14 @@
 											</span>
 										</h4>
 										<SurveillanceCameraCard
-											v-for="camera in group.items"
-											:key="camera.id"
-											:camera="camera"
-											:is-selected="selectedViewKeys.includes(cameraViewKey(camera.id))"
-											:connectivity-status="deviceConnectivity.getStatus(camera.id)"
-											:connectivity-loading="deviceConnectivity.isLoading(camera.id)"
-											@select="handleCameraSelect"
+											v-for="item in group.items"
+											:key="item.key"
+											:camera="item.camera"
+											:display-name="item.displayName"
+											:is-selected="selectedViewKeys.includes(item.viewKey)"
+											:connectivity-status="deviceConnectivity.getStatus(item.camera.id)"
+											:connectivity-loading="deviceConnectivity.isLoading(item.camera.id)"
+											@select="() => handleSourceSelect(item)"
 										/>
 									</section>
 								</section>
@@ -326,10 +327,11 @@ import { useMonitoringAsideHeightSync } from "~/composables/monitoring/useMonito
 import { useDeviceApi } from "~/composables/systems/devices/useDeviceApi"
 import { useNvrApi } from "~/composables/systems/surveillance/useNvrApi"
 import { isNvrCamera } from "~/utils/nvrWebUrl"
+import { nvrChannelViewKey } from "~/utils/surveillanceViewKey"
 import {
-	cameraViewKey,
-	nvrChannelViewKey,
-} from "~/utils/surveillanceViewKey"
+	expandSurveillanceCameraSources,
+	type SurveillanceSourceItem,
+} from "~/utils/surveillanceSourceList"
 import { useDeviceConnectivity } from "~/composables/systems/devices/useDeviceConnectivity"
 import FilterDropdown from "~/components/common/FilterDropdown.vue"
 import SurveillanceControlPanel from "~/components/surveillance/SurveillanceControlPanel.vue"
@@ -339,7 +341,10 @@ import SurveillanceFullscreenGridDialog from "~/components/surveillance/Surveill
 import SurveillancePlaybackTimeline from "~/components/surveillance/SurveillancePlaybackTimeline.vue"
 import SurveillanceDownloadDialog from "~/components/surveillance/SurveillanceDownloadDialog.vue"
 import { useNvrPlaybackSession } from "~/composables/systems/surveillance/useNvrPlaybackSession"
-import { groupDevicesByModelCategory } from "~/utils/cameraModelCategories"
+import {
+	groupByCameraModelCategory,
+	resolveDeviceCategoryCode,
+} from "~/utils/cameraModelCategories"
 import { useSurveillanceRbac } from "~/composables/core/useAccessGate"
 
 const LIVE_LAYOUT_ORDER: readonly GridLayout[] = ["1", "4", "9", "16"]
@@ -427,14 +432,21 @@ const filteredCameras = computed(() => {
 		: cameras.value
 })
 
+const cameraSourceItems = computed(() =>
+	expandSurveillanceCameraSources(filteredCameras.value),
+)
 const filteredCameraCategoryGroups = computed(() =>
-	groupDevicesByModelCategory([...filteredCameras.value])
+	groupByCameraModelCategory(cameraSourceItems.value, (item) =>
+		resolveDeviceCategoryCode(item.camera),
+	),
 )
 
 const gridLayout = ref<GridLayout>("1")
 const selectedViewKeys = computed(() => monitorViews.value.map((view) => view.viewKey))
 const sourceCount = computed(() =>
-	isPlayback.value ? nvrDevices.value.length : filteredCameras.value.length + nvrDevices.value.length
+	isPlayback.value
+		? nvrDevices.value.length
+		: cameraSourceItems.value.length + nvrDevices.value.length,
 )
 const isFullscreenOpen = ref(false)
 const isOverviewCollapsed = ref(false)
@@ -557,16 +569,21 @@ const handleRemoveView = (viewKey: string) => {
 	syncLayoutToViewCount()
 }
 
-const handleCameraSelect = async (deviceId: number) => {
+const handleSourceSelect = async (item: SurveillanceSourceItem) => {
 	if (isPlayback.value) return
-	const viewKey = cameraViewKey(deviceId)
+	const { viewKey, camera, variant, displayName } = item
 	if (monitorViews.value.some((v) => v.viewKey === viewKey)) {
 		handleRemoveView(viewKey)
 		return
 	}
 	if (!ensureCanAddView()) return
 	try {
-		await streamStatus.addMonitorView({ kind: "camera", deviceId })
+		await streamStatus.addMonitorView({
+			kind: "camera",
+			deviceId: camera.id,
+			variant,
+			title: displayName,
+		})
 		toast.success(TOAST.SURVEILLANCE_VIEW_ADDED)
 	} catch (error) {
 		handleError(error, "啟動串流失敗")

@@ -1,14 +1,12 @@
 import type { Alert } from "~/types/alert";
 import type { AlertNewEvent, AlertUpdatedEvent } from "~/types/websocket";
-import { watch } from "vue";
 import { useToast } from "~/composables/core/useToast";
-import { useAlertPolling } from "~/composables/monitoring/alertMonitor/useAlertPolling";
+import { useWsReconnectSync } from "~/composables/monitoring/useWsReconnectSync";
+import { useAlertReconcile } from "~/composables/monitoring/alertMonitor/useAlertReconcile";
 import { useAlertEventBus } from "~/composables/monitoring/alertMonitor/useAlertEventBus";
 import { useUnresolvedAlertCount } from "~/composables/monitoring/alertMonitor/useUnresolvedAlertCount";
 import { getSourceLabel, getSeverityLabel } from "~/utils/alertUtils";
 import { useAccessGate } from "~/composables/core/useAccessGate";
-import { useWebSocket } from "~/composables/websocket/useWebSocket";
-import { useWsFallbackPolling } from "~/composables/monitoring/useWsFallbackPolling";
 import { PERM } from "~/config/permissionCodes";
 
 const MAX_ALERT_TOASTS = 5;
@@ -67,16 +65,13 @@ const normalizeAlertMessageForToast = (alert: Alert): string => {
 	return raw.replace(headPattern, `${zoneLocation} `).replace(/\s+/g, " ").trim();
 };
 
-export const useAlertMonitor = () => {
+export const useAlertMonitor = ({ monitor = false } = {}) => {
 	const { warning, error, info, removeToast, updateToast, toasts } = useToast();
-	const { syncAlerts, reset } = useAlertPolling();
-	const { isConnected } = useWebSocket();
+	const { reconcileActiveAlerts, reset } = useAlertReconcile();
 	const { canLoadFeature } = useAccessGate();
 	const alertGate = { permissionCode: PERM.alertLog.module } as const;
 
-	const isMonitoring = useState<boolean>("alert-monitor:is-monitoring", () => false);
-	let wasConnected = false;
-
+	const isMonitoring = ref(false);
 	const {
 		setup: setupEventBus,
 		teardown: teardownEventBus,
@@ -93,7 +88,7 @@ export const useAlertMonitor = () => {
 		loadUnresolvedAlertCount,
 		startAlertCountMonitoring,
 		stopAlertCountMonitoring
-	} = useUnresolvedAlertCount();
+	} = useUnresolvedAlertCount({ monitor });
 
 	const alertToastIds = useState<Record<string, string>>("alert-monitor:toast-ids", () => ({}));
 	const activeAlertKeys = useState<Set<string>>("alert-monitor:active-alert-keys", () => new Set());
@@ -231,50 +226,25 @@ export const useAlertMonitor = () => {
 		}
 	};
 
-	const reconcileAlerts = async () => {
-		await syncAlerts(upsertAlertToast, removeToastsNotInActiveSet, true);
-		if (isMonitoring.value) void loadUnresolvedAlertCount();
+	const reconcileAlerts = () => reconcileActiveAlerts(upsertAlertToast, removeToastsNotInActiveSet)
+
+	if (monitor) {
+		useWsReconnectSync({ callback: reconcileAlerts, active: isMonitoring })
 	}
 
-	const checkAlertsByPolling = () => syncAlerts(upsertAlertToast, removeToastsNotInActiveSet);
-
-	const alertFallback = useWsFallbackPolling({
-		callback: () => void checkAlertsByPolling(),
-		active: isMonitoring,
-	});
-
-	watch(
-		() => isConnected.value,
-		connected => {
-			if (!isMonitoring.value) {
-				wasConnected = connected;
-				return;
-			}
-			if (connected && !wasConnected) {
-				void reconcileAlerts();
-			}
-			wasConnected = connected;
-		}
-	);
-
 	const startMonitoring = () => {
-		if (!process.client) return;
+		if (!monitor || !process.client || isMonitoring.value) return;
 		if (!canLoadFeature(null, alertGate)) {
 			return;
 		}
 
-		if (isMonitoring.value) {
-			stopMonitoring();
-		}
 
 		isMonitoring.value = true;
-		wasConnected = isConnected.value;
 
 		setupEventBus();
 		busOnAlertNew(handleAlertNew);
 		busOnAlertUpdated(handleAlertUpdated);
 		busOnAlertDailyRollover(reconcileAlerts);
-		alertFallback.sync();
 
 		void reconcileAlerts();
 		startAlertCountMonitoring();
@@ -284,8 +254,6 @@ export const useAlertMonitor = () => {
 		if (!isMonitoring.value) return;
 
 		isMonitoring.value = false;
-		wasConnected = false;
-		alertFallback.stop();
 		reset();
 		// 只卸載 Toast／badge 自身 handler，勿 clearAll（會誤清攝影機連動彈窗等訂閱）
 		busOffAlertNew(handleAlertNew);

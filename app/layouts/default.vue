@@ -83,7 +83,7 @@ const {
 onMounted(() => {
 	if (!safetyBannerLoaded.value) void loadSafetyBannerEnabled();
 });
-const { startMonitoring, stopMonitoring } = useAlertMonitor();
+const { startMonitoring, stopMonitoring } = useAlertMonitor({ monitor: true });
 const { isConnected } = useWebSocket();
 const cameraPopup = useAlertCameraLinkagePopup();
 const accessEventCameraPopup = useAccessEventCameraPopup();
