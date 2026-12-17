@@ -1,8 +1,12 @@
-/** 同源 WHEP → MediaMTX（HTTPS 頁避免 mixed content；ICE 仍走 :8889） */
-export default defineEventHandler(async (event) => {
-	const parsed = Number.parseInt(String(process.env.MEDIAMTX_WEBRTC_PORT || "8889"), 10);
-	const webrtcPort =
-		Number.isFinite(parsed) && parsed > 0 && parsed <= 65535 ? parsed : 8889;
-	const suffix = event.path.replace(/^\/mediamtx/, "") || "/";
-	return proxyRequest(event, `http://127.0.0.1:${webrtcPort}${suffix}`);
-});
+/** 同源 WHEP 閘道：僅轉送 WHEP 建立（POST）與結束（DELETE）至本機 MediaMTX；授權由 MediaMTX authHTTP 驗證 */
+export default defineEventHandler((event) => {
+	const path = event.path.split("?", 1)[0].slice("/mediamtx".length)
+	const whep = /^\/[a-z0-9-]+\/whep(?:\/([a-f0-9-]{36}))?$/.exec(path)
+	if (!whep || (whep[1] ? event.method !== "DELETE" : event.method !== "POST")) {
+		throw createError({ statusCode: 404 })
+	}
+	const port = Number(process.env.MEDIAMTX_WEBRTC_PORT || 8889)
+	return proxyRequest(event, "http://127.0.0.1:" + port + path, {
+		fetchOptions: { redirect: "manual" },
+	})
+})

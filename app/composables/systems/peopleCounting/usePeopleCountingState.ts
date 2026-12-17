@@ -442,6 +442,7 @@ export const usePeopleCountingState = () => {
 				enabled: canSubscribe,
 				maxWaitMs: PEOPLE_COUNTING_WS_MAX_WAIT_MS,
 				mergePayload: mergePeopleCountingWsDirty,
+				refetchOnReconnect: true,
 			}
 		)
 

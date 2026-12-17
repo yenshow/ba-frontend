@@ -18,6 +18,7 @@ export type WsRefetchBinding = {
 };
 
 export type DebouncedRefetchOptions = {
+	refetchOnReconnect?: boolean;
 	/** 模組級 gate（與 `useWsModuleGate` 搭配）；未通過時不註冊任何 binding */
 	enabled?: Ref<boolean> | ComputedRef<boolean> | (() => boolean);
 	/** 自本輪第一筆事件起算；到期強制重拉（避免 trailing debounce 飢餓） */
@@ -85,6 +86,8 @@ const bindInternalSocketHandlers = () => {
 		globalStatus.value = "error";
 		globalConnectionError.value = error.message || "連接失敗";
 		wsLogger.error("連接失敗", { error });
+		// 握手被後端 middleware 拒絕時 Socket.IO 不會自動重連（socket.active=false），改由此處延遲重試
+		scheduleHandshakeRetry(globalSocket);
 	});
 
 	globalSocket.on("disconnect", (reason: string) => {
@@ -96,24 +99,27 @@ const bindInternalSocketHandlers = () => {
 		}
 	});
 
-	globalSocket.on("reconnect_attempt", (attemptNumber: number) => {
-		wsLogger.debug(`重連嘗試 ${attemptNumber}...`);
-	});
+};
 
-	globalSocket.on("reconnect", (attemptNumber: number) => {
-		globalStatus.value = "connected";
-		globalConnectionError.value = null;
-		wsLogger.debug(`重連成功 (嘗試 ${attemptNumber} 次)`);
-	});
+let handshakeRetryTimer: ReturnType<typeof setTimeout> | null = null;
 
-	globalSocket.on("reconnect_failed", () => {
-		globalStatus.value = "error";
-		globalConnectionError.value = "重連失敗，請檢查網路連線";
-		wsLogger.error("重連失敗");
-	});
+const clearHandshakeRetry = () => {
+	if (handshakeRetryTimer === null) return;
+	clearTimeout(handshakeRetryTimer);
+	handshakeRetryTimer = null;
+};
+
+const scheduleHandshakeRetry = (socket: Socket | null) => {
+	if (!socket || socket.active || handshakeRetryTimer !== null) return;
+	handshakeRetryTimer = setTimeout(() => {
+		handshakeRetryTimer = null;
+		if (socket !== globalSocket || socket.connected) return;
+		socket.connect();
+	}, SOCKET_RECONNECTION_DELAY_MAX_MS);
 };
 
 const destroyGlobalSocket = () => {
+	clearHandshakeRetry();
 	if (!globalSocket) return;
 	globalSocket.removeAllListeners();
 	globalSocket.disconnect();
@@ -150,9 +156,8 @@ const establishGlobalConnection = (options?: { force?: boolean }) => {
 
 		globalSocket = io(url, {
 			transports: ["websocket"],
-			auth: {
-				token: authToken.value || undefined,
-			},
+			// 每次（重）連線都帶最新 token
+			auth: (callback) => callback({ token: authToken.value || undefined }),
 			reconnection: true,
 			reconnectionDelay: SOCKET_RECONNECTION_DELAY_MS,
 			reconnectionDelayMax: SOCKET_RECONNECTION_DELAY_MAX_MS,
@@ -295,6 +300,8 @@ export const setupDebouncedRefetchListeners = (
 	let maxWaitTimer: ReturnType<typeof setTimeout> | null = null;
 	let pendingPayload: unknown;
 	let pendingRefetch = false;
+	let pendingFullRefresh = false;
+	let needsReconnectRefresh = false;
 	const isLoading = ref(false);
 	const maxWaitMs = Math.max(0, Number(options.maxWaitMs) || 0);
 
@@ -321,7 +328,8 @@ export const setupDebouncedRefetchListeners = (
 		}
 
 		clearScheduleTimers();
-		const eventPayload = pendingPayload;
+		const eventPayload = pendingFullRefresh ? undefined : pendingPayload;
+		pendingFullRefresh = false;
 		pendingPayload = undefined;
 		log.debug("觸發資料重新載入（防抖後）");
 		isLoading.value = true;
@@ -366,20 +374,25 @@ export const setupDebouncedRefetchListeners = (
 		},
 	}));
 
-	const isEnabled = (enabled?: WsRefetchBinding["enabled"]) => resolveEnabled(enabled);
-
-	const syncListeners = () => {
+	const syncListeners = ([connected]: boolean[], [wasConnected]: boolean[]) => {
 		for (const { event, fn } of wrappedHandlers) {
 			off(event, fn);
 		}
-		if (!isConnected.value || !resolveEnabled(options.enabled)) {
+		if (options.refetchOnReconnect && wasConnected && !connected) needsReconnectRefresh = true;
+		if (!connected || !resolveEnabled(options.enabled)) {
 			clearScheduleTimers();
+			pendingFullRefresh = false;
 			pendingPayload = undefined;
 			pendingRefetch = false;
 			return;
 		}
 		for (const { event, fn, enabled } of wrappedHandlers) {
-			if (isEnabled(enabled)) on(event, fn);
+			if (resolveEnabled(enabled)) on(event, fn);
+		}
+		if (needsReconnectRefresh) {
+			needsReconnectRefresh = false;
+			pendingFullRefresh = true;
+			void runRefetch();
 		}
 	};
 
@@ -398,5 +411,6 @@ export const setupDebouncedRefetchListeners = (
 		clearScheduleTimers();
 		pendingPayload = undefined;
 		pendingRefetch = false;
+		pendingFullRefresh = false;
 	};
 };

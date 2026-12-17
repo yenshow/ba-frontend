@@ -42,6 +42,8 @@
 </template>
 
 <script setup lang="ts">
+import { useApiBase } from "~/composables/core/useApiBase"
+
 interface Props {
 	webrtcUrl?: string
 	webrtcPort?: number
@@ -68,8 +70,10 @@ const emit = defineEmits<{
 
 const videoRef = ref<HTMLVideoElement | null>(null)
 const error = ref("")
-let pc: RTCPeerConnection | null = null
-let frameWaitGen = 0
+const { request } = useApiBase()
+type WhepConnection = { peer: RTCPeerConnection; controller: AbortController; sessionUrl?: string }
+let playing: WhepConnection | null = null
+let stopFrameWait: (() => void) | undefined
 
 const showFailureUi = computed(
 	() => props.streamStatus === "error" || Boolean(error.value) || Boolean(props.externalError)
@@ -104,13 +108,13 @@ const sampleIsPainted = (el: HTMLVideoElement) => {
 }
 
 const holdFirstFrame = (el: HTMLVideoElement) => {
-	const gen = ++frameWaitGen
 	if (sampleIsPainted(el)) {
 		el.pause()
 		return
 	}
 	const finish = (painted: boolean) => {
-		if (gen !== frameWaitGen) return
+		if (stopFrameWait !== cancel) return
+		cancel()
 		if (painted) {
 			if (props.paused) el.pause()
 			return
@@ -118,38 +122,34 @@ const holdFirstFrame = (el: HTMLVideoElement) => {
 		emit("needPlay")
 	}
 	el.play().catch(() => {})
-	if ("requestVideoFrameCallback" in el) {
-		const onFrame = () => {
-			if (gen !== frameWaitGen) return
-			if (sampleIsPainted(el)) {
-				finish(true)
-				return
-			}
-			el.requestVideoFrameCallback(onFrame)
-		}
-		el.requestVideoFrameCallback(onFrame)
+	const deadline = window.setTimeout(() => finish(sampleIsPainted(el)), 6000)
+	let frame: number | undefined
+	let interval: number | undefined
+	const cancel = () => {
+		window.clearTimeout(deadline)
+		if (frame !== undefined) el.cancelVideoFrameCallback(frame)
+		if (interval !== undefined) window.clearInterval(interval)
+		stopFrameWait = undefined
 	}
-	const timer = window.setInterval(() => {
-		if (gen !== frameWaitGen) {
-			window.clearInterval(timer)
-			return
+	stopFrameWait = cancel
+	if (typeof el.requestVideoFrameCallback === "function") {
+		const onFrame = () => {
+			if (sampleIsPainted(el)) finish(true)
+			else frame = el.requestVideoFrameCallback(onFrame)
 		}
-		if (sampleIsPainted(el)) {
-			window.clearInterval(timer)
-			finish(true)
-		}
-	}, 250)
-	window.setTimeout(() => {
-		window.clearInterval(timer)
-		finish(sampleIsPainted(el))
-	}, 6000)
+		frame = el.requestVideoFrameCallback(onFrame)
+	} else {
+		interval = window.setInterval(() => {
+			if (sampleIsPainted(el)) finish(true)
+		}, 250)
+	}
 }
 
 const syncPauseState = () => {
+	stopFrameWait?.()
 	const el = videoRef.value
 	if (!el) return
 	if (typeof document !== "undefined" && document.hidden) {
-		frameWaitGen += 1
 		el.pause()
 		return
 	}
@@ -157,68 +157,97 @@ const syncPauseState = () => {
 		holdFirstFrame(el)
 		return
 	}
-	frameWaitGen += 1
 	el.play().catch(() => {})
 }
 
-const connectWhep = async (whepUrl: string, previousPc: RTCPeerConnection | null) => {
-	if (!videoRef.value) return
-	const nextPc = new RTCPeerConnection()
-	nextPc.ontrack = (e) => {
-		if (videoRef.value && e.streams[0]) {
-			videoRef.value.srcObject = e.streams[0]
-			void nextTick(() => syncPauseState())
-		}
-		previousPc?.close()
+const closeConnection = (connection: WhepConnection | null) => {
+	if (!connection) return
+	connection.controller.abort()
+	connection.peer.ontrack = null
+	connection.peer.close()
+	if (connection.sessionUrl) {
+		void fetch(connection.sessionUrl, { method: "DELETE", keepalive: true }).catch(() => {})
+		connection.sessionUrl = undefined
 	}
-	nextPc.addTransceiver("video", { direction: "recvonly" })
-	nextPc.addTransceiver("audio", { direction: "recvonly" })
-	const offer = await nextPc.createOffer()
-	await nextPc.setLocalDescription(offer)
-	const response = await fetch(whepUrl, {
-		method: "POST",
-		headers: { "Content-Type": "application/sdp" },
-		body: offer.sdp,
-	})
-	if (!response.ok) {
-		nextPc.close()
-		throw new Error(`WHEP 失敗: ${response.status}`)
-	}
-	const answerSdp = await response.text()
-	await nextPc.setRemoteDescription(new RTCSessionDescription({ type: "answer", sdp: answerSdp }))
-	pc = nextPc
 }
 
-const teardownPc = (clearVideo = true) => {
-	if (pc) {
-		pc.close()
-		pc = null
+const connectWhep = async (url: string, connection: WhepConnection) => {
+	const { peer, controller: { signal } } = connection
+	const whepUrl = new URL(resolveWebrtcWhepUrl(url), window.location.origin)
+	const mediaPath = whepUrl.origin === window.location.origin
+		? /^\/mediamtx\/([a-z0-9-]+)\/whep$/.exec(whepUrl.pathname)?.[1]
+		: undefined
+	const headers: Record<string, string> = { "Content-Type": "application/sdp" }
+	if (mediaPath) {
+		const { token } = await request<{ token: string }>("/media/whep-token", {
+			method: "POST",
+			body: { path: mediaPath },
+			signal,
+		})
+		headers.Authorization = "Bearer " + token
 	}
-	if (clearVideo && videoRef.value) {
-		videoRef.value.srcObject = null
+
+	signal.throwIfAborted()
+	peer.addTransceiver("video", { direction: "recvonly" })
+	peer.addTransceiver("audio", { direction: "recvonly" })
+	const offer = await peer.createOffer()
+	await peer.setLocalDescription(offer)
+	const response = await fetch(whepUrl, { method: "POST", headers, body: offer.sdp, signal, redirect: "error" })
+	if (!response.ok) {
+		throw new Error(`WHEP 連線失敗（HTTP ${response.status}）`)
 	}
+	const location = response.headers.get("Location")
+	if (location) {
+		const session = new URL(location, whepUrl)
+		if (mediaPath && session.origin === whepUrl.origin && session.pathname.startsWith("/" + mediaPath + "/whep/")) {
+			session.pathname = "/mediamtx" + session.pathname
+		}
+		if (session.origin === whepUrl.origin && session.pathname.startsWith(whepUrl.pathname + "/")) {
+			connection.sessionUrl = session.href
+		}
+	}
+	const answerSdp = await response.text()
+	signal.throwIfAborted()
+	await peer.setRemoteDescription({ type: "answer", sdp: answerSdp })
 }
 
 watch(
 	() => [props.webrtcUrl, props.webrtcPort] as const,
-	async ([url, port]) => {
+	async ([url], _previous, onCleanup) => {
 		error.value = ""
 		if (!url) {
-			teardownPc(true)
+			closeConnection(playing)
+			playing = null
+			if (videoRef.value) videoRef.value.srcObject = null
 			return
 		}
-		const previousPc = pc
-		pc = null
+
+		const controller = new AbortController()
+		let connection: WhepConnection | null = null
+		onCleanup(() => {
+			controller.abort()
+			if (connection !== playing) closeConnection(connection)
+		})
 		await nextTick()
-		if (!videoRef.value) {
-			previousPc?.close()
-			return
-		}
+		if (!videoRef.value || controller.signal.aborted) return
+
 		try {
-			await connectWhep(resolveWebrtcWhepUrl(url), previousPc)
-		} catch (e) {
-			pc = previousPc
-			error.value = e instanceof Error ? e.message : "WebRTC 連線失敗，請檢查 MediaMTX"
+			const peer = new RTCPeerConnection()
+			connection = { controller, peer }
+			peer.ontrack = ({ streams }) => {
+				if (playing === connection || controller.signal.aborted || !videoRef.value || !streams[0]) return
+				closeConnection(playing)
+				playing = connection
+				videoRef.value.srcObject = streams[0]
+				void nextTick(syncPauseState)
+			}
+			await connectWhep(url, connection)
+		} catch (cause) {
+			if (!controller.signal.aborted) {
+				error.value = cause instanceof Error ? cause.message : "WebRTC 連線失敗，請檢查 MediaMTX"
+			}
+			if (playing === connection) playing = null
+			closeConnection(connection)
 		}
 	},
 	{ immediate: true }
@@ -238,11 +267,12 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-	frameWaitGen += 1
+	stopFrameWait?.()
 	if (typeof document !== "undefined") {
 		document.removeEventListener("visibilitychange", syncPauseState)
 	}
-	teardownPc()
+	closeConnection(playing)
+	playing = null
 })
 </script>
 

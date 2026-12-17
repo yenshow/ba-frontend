@@ -1,7 +1,7 @@
 /**
  * 警報規則（與 `GET /api/alerts/rules` 對齊：未帶 `alert_type` 時後端回傳該 source 全部啟用規則）
  * 每個 `source` 只快取一筆全量結果；`getRules(source, alertType)` 可選在客端依 `alert_type` 過濾。
- * @see docs/40-contracts/api-surface.md — GET `/alerts/rules`
+ * @see docs/20-architecture/page-map.shared.md — `/core/alert-log` 列：GET `/alerts/rules`
  */
 
 import { useAlertApi } from "~/composables/systems/alerts/useAlertApi";
