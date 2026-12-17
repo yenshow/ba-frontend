@@ -698,7 +698,7 @@ export const useVehicleAccessState = () => {
 			],
 			debounceMs,
 			"VehicleAccess WebSocket",
-			{ enabled: canSubscribe, mergePayload: mergeVehicleAccessEventLocations }
+			{ enabled: canSubscribe, mergePayload: mergeVehicleAccessEventLocations, refetchOnReconnect: true }
 		)
 
 	return {

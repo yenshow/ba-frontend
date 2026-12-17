@@ -77,7 +77,7 @@ const normalizeAlertMessageForToast = (alert: Alert): string => {
 
 export const useAlertMonitor = ({ monitor = false } = {}) => {
 	const { warning, error, info, removeToast, updateToast, toasts } = useToast()
-	const { reconcileActiveAlerts, reset } = useAlertReconcile()
+	const { reconcileActiveAlerts, applyLiveAlert, reset } = useAlertReconcile()
 	const { canLoadFeature } = useAccessGate()
 	const alertGate = { permissionCode: PERM.alertLog.module } as const
 
@@ -227,11 +227,11 @@ export const useAlertMonitor = ({ monitor = false } = {}) => {
 	}
 
 	const handleAlertNew = (alert: AlertNewEvent) => {
-		upsertAlertToast(alert)
+		applyLiveAlert(alert, upsertAlertToast)
 	}
 
 	const handleAlertUpdated = (data: AlertUpdatedEvent) => {
-		upsertAlertToast(data.alert)
+		applyLiveAlert(data.alert, upsertAlertToast)
 	}
 
 	const removeToastsNotInActiveSet = (currentActiveAlertIds: Set<number>) => {

@@ -5,10 +5,11 @@ import { isApiRateLimitError } from "~/utils/apiError"
 
 const DEFAULT_LICENSE: LicenseState = {
 	features: [],
-	expiresAt: null,
 	expired: false,
 	canActivate: false,
 	quotas: {},
+	quotaUnits: {},
+	limits: {},
 	usage: {},
 	serialNumber: null,
 	licenseKey: null,

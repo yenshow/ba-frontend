@@ -65,35 +65,31 @@ export const FEATURE_KEY_LABELS: Record<FeatureKey, string> = {
 export const getFeatureKeyLabel = (key: FeatureKey | string): string =>
 	FEATURE_KEY_LABELS[key as FeatureKey] ?? String(key)
 
-export type FeatureQuotaKind = "devices" | "points" | "elevator" | "none"
+/** 額度單位由後端 `GET /api/license` 的 `quotaUnits` 提供（SSOT：後端 licenseQuotaCatalog） */
+export type LicenseQuotaUnit = "devices" | "pool" | "elevator"
 
-export const FEATURE_QUOTA_KIND: Record<FeatureKey, FeatureQuotaKind> = {
-	people_counting: "devices",
-	roll_call: "devices",
-	elevator: "elevator",
-	lighting: "points",
-	hvac: "points",
-	air_circulation: "points",
-	drainage: "points",
-	power: "points",
-	energy: "points",
-	fire: "points",
-	emergency_rescue: "points",
-	smoke_alarm: "points",
-	environment: "points",
-	surveillance: "devices",
-	vehicle_access: "devices",
-	multimedia: "devices",
-	intercom: "devices",
-	security: "points",
-}
+export type LicenseQuotaUnits = Partial<Record<FeatureKey, LicenseQuotaUnit>>
 
-export const getFeatureQuotaKind = (key: FeatureKey | string): FeatureQuotaKind =>
-	FEATURE_QUOTA_KIND[key as FeatureKey] ?? "devices"
+export const getFeatureQuotaKind = (
+	units: LicenseQuotaUnits | undefined,
+	key: FeatureKey | string
+): LicenseQuotaUnit => units?.[key as FeatureKey] ?? "devices"
+
+export type LicenseEntitlementRole = "main" | "extension"
+
+/** 共用點數池授予（保留 quota 鍵 points_pool；僅 maxPoints，未設定＝不限） */
+export type LicensePointPoolGrant = { maxPoints?: number }
+
+/** quotas 物件：各模組台數上限＋共用點數池授予 */
+export type LicenseQuotaMap = Partial<Record<FeatureKey, LicenseQuotaEntry>> & { points_pool?: LicensePointPoolGrant }
 
 export type LicenseQuotaEntry = {
 	maxDevices?: number
-	maxPoints?: number
+}
+
+/** 實際生效的上限（含「未設定」預設，例如多媒體為 0）；null＝不限 */
+export type LicenseLimitEntry = {
+	maxDevices: number | null
 }
 
 export type LicenseUsageEntry = {
@@ -102,20 +98,24 @@ export type LicenseUsageEntry = {
 }
 
 export type LicenseEntitlementEntry = {
-	licenseKey: string
+	/** 非 admin 去敏為 null */
+	licenseKey: string | null
+	role: LicenseEntitlementRole
 	features: FeatureKey[]
-	quotas?: Partial<Record<FeatureKey, LicenseQuotaEntry>>
+	quotas?: LicenseQuotaMap
 }
 
 export type LicenseState = {
 	features: FeatureKey[]
-	/** 預留：買斷制目前後端固定未設定到期 */
-	expiresAt: string | null
 	/** 預留：買斷制目前後端固定 `false` */
 	expired: boolean
 	canActivate: boolean
-	quotas?: Partial<Record<FeatureKey, LicenseQuotaEntry>>
+	quotas?: LicenseQuotaMap
+	quotaUnits?: LicenseQuotaUnits
+	limits?: Partial<Record<FeatureKey, LicenseLimitEntry>>
 	usage?: Partial<Record<FeatureKey, LicenseUsageEntry>>
+	/** 共用點數池：上限（null＝不限）與全域已用點數 */
+	pointPool?: { maxPoints: number | null, usedPoints: number }
 	serialNumber?: string | null
 	licenseKey?: string | null
 	activationMethod?: string | null

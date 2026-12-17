@@ -252,44 +252,132 @@
 									panel-size="dense"
 									min-height-class="min-h-0"
 									:loading="showLicensePlaceholder"
-									:empty="!showLicensePlaceholder && quotaDetailRows.length === 0"
+									:empty="!showLicensePlaceholder && isQuotaOverviewEmpty"
 									empty-title="尚無配額資料"
 								>
-									<div class="overflow-hidden rounded-xl border border-white/15">
-										<table class="w-full border-collapse">
-											<thead class="sticky top-0 z-10 bg-white/5 backdrop-blur">
-												<tr class="text-left text-sm text-white/70 2xl:text-base">
-													<th class="px-4 py-3 font-medium">模組</th>
-													<th class="px-4 py-3 font-medium">使用量</th>
-													<th class="px-4 py-3 font-medium">上限</th>
-													<th class="px-4 py-3 font-medium">狀態</th>
-												</tr>
-											</thead>
-											<tbody>
-												<tr
-													v-for="row in quotaDetailRows"
-													:key="row.key"
-													class="border-t border-white/10 text-sm text-white/80 2xl:text-base"
-													:class="row.licensed ? '' : 'opacity-50'"
+									<div class="space-y-6">
+										<section
+											class="rounded-xl border border-white/15 bg-white/5 p-4 2xl:p-5"
+											:class="quotaOverview.pool.licensed ? '' : 'opacity-60'"
+											aria-label="共用點數池"
+										>
+											<div class="flex flex-wrap items-center justify-between gap-2">
+												<h3 class="text-base font-semibold text-white 2xl:text-lg">共用點數池</h3>
+												<QuotaStatusBadge :status="quotaOverview.pool.status" />
+											</div>
+											<p class="mt-1 text-xs text-white/50 2xl:text-sm">
+												基礎設施、環境品質、能源與電梯樓層偵測 DI 點共用同一份點數額度。
+											</p>
+
+											<div class="mt-4 flex flex-wrap items-baseline gap-x-6 gap-y-1">
+												<p class="text-white">
+													<span class="text-3xl font-semibold 2xl:text-4xl">{{ quotaOverview.pool.usedPoints }}</span>
+													<span class="ml-1 text-sm text-white/60 2xl:text-base">點已用</span>
+												</p>
+												<p class="text-sm text-white/70 2xl:text-base">
+													上限 {{ quotaOverview.pool.limitText }}
+												</p>
+												<p v-if="quotaOverview.pool.remainingPoints != null" class="text-sm text-white/70 2xl:text-base">
+													剩餘 {{ quotaOverview.pool.remainingPoints }} 點
+												</p>
+											</div>
+
+											<div
+												v-if="quotaOverview.pool.usedPercent != null"
+												class="mt-3 h-2 overflow-hidden rounded-full bg-white/10"
+												role="progressbar"
+												aria-label="共用點數池使用率"
+												aria-valuemin="0"
+												aria-valuemax="100"
+												:aria-valuenow="quotaOverview.pool.usedPercent"
+											>
+												<div
+													class="h-full rounded-full transition-all duration-300"
+													:class="getPoolBarClass(quotaOverview.pool.status.kind)"
+													:style="{ width: `${quotaOverview.pool.usedPercent}%` }"
+												/>
+											</div>
+
+											<p
+												v-if="quotaOverview.pool.grants.length > 0"
+												class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-white/60 2xl:text-sm"
+											>
+												<span>授予來源</span>
+												<span
+													v-for="grant in quotaOverview.pool.grants"
+													:key="grant.id"
+													class="rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-cyan-100 ring-1 ring-cyan-400/30"
 												>
-													<td class="px-4 py-3">
-														<span class="font-medium text-white">{{ row.label }}</span>
-													</td>
-													<td class="px-4 py-3">{{ row.used }}</td>
-													<td class="px-4 py-3">
-														{{ row.maxText }}
-													</td>
-													<td class="px-4 py-3">
-														<span
-															class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ring-1 2xl:text-sm"
-															:class="quotaStatusClass(row.statusKind)"
+													{{ grant.roleLabel }} {{ grant.maxText }}
+												</span>
+											</p>
+										</section>
+
+										<section v-if="quotaOverview.poolMembers.length > 0" aria-label="點數模組">
+											<h3 class="mb-2 text-sm font-semibold text-white/85 2xl:text-base">
+												點數模組<span class="ml-2 font-normal text-white/50">計入共用點數池，無個別上限</span>
+											</h3>
+											<div class="overflow-hidden rounded-xl border border-white/15">
+												<table class="w-full border-collapse">
+													<thead class="bg-white/5">
+														<tr class="text-left text-sm text-white/70 2xl:text-base">
+															<th class="px-4 py-3 font-medium">模組</th>
+															<th class="px-4 py-3 font-medium">佔用點數</th>
+															<th class="px-4 py-3 font-medium">佔池比例</th>
+															<th class="px-4 py-3 font-medium">狀態</th>
+														</tr>
+													</thead>
+													<tbody>
+														<tr
+															v-for="row in quotaOverview.poolMembers"
+															:key="row.key"
+															class="border-t border-white/10 text-sm text-white/80 2xl:text-base"
+															:class="row.licensed ? '' : 'opacity-50'"
 														>
-															{{ row.statusText }}
-														</span>
-													</td>
-												</tr>
-											</tbody>
-										</table>
+															<td class="px-4 py-3">
+																<span class="font-medium text-white">{{ row.label }}</span>
+															</td>
+															<td class="px-4 py-3">{{ row.usedText }}</td>
+															<td class="px-4 py-3">{{ row.sharePercent }}%</td>
+															<td class="px-4 py-3"><QuotaStatusBadge :status="row.status" /></td>
+														</tr>
+													</tbody>
+												</table>
+											</div>
+										</section>
+
+										<section v-if="quotaOverview.deviceModules.length > 0" aria-label="台數模組">
+											<h3 class="mb-2 text-sm font-semibold text-white/85 2xl:text-base">
+												台數模組<span class="ml-2 font-normal text-white/50">依設備台數計額度</span>
+											</h3>
+											<div class="overflow-hidden rounded-xl border border-white/15">
+												<table class="w-full border-collapse">
+													<thead class="bg-white/5">
+														<tr class="text-left text-sm text-white/70 2xl:text-base">
+															<th class="px-4 py-3 font-medium">模組</th>
+															<th class="px-4 py-3 font-medium">使用量</th>
+															<th class="px-4 py-3 font-medium">上限</th>
+															<th class="px-4 py-3 font-medium">狀態</th>
+														</tr>
+													</thead>
+													<tbody>
+														<tr
+															v-for="row in quotaOverview.deviceModules"
+															:key="row.key"
+															class="border-t border-white/10 text-sm text-white/80 2xl:text-base"
+															:class="row.licensed ? '' : 'opacity-50'"
+														>
+															<td class="px-4 py-3">
+																<span class="font-medium text-white">{{ row.label }}</span>
+															</td>
+															<td class="px-4 py-3">{{ row.usedText }}</td>
+															<td class="px-4 py-3">{{ row.maxText }}</td>
+															<td class="px-4 py-3"><QuotaStatusBadge :status="row.status" /></td>
+														</tr>
+													</tbody>
+												</table>
+											</div>
+										</section>
 									</div>
 								</AsyncPanel>
 
@@ -323,9 +411,11 @@
 												>
 													{{ entry.roleLabel }}
 												</span>
-												<code class="break-all text-sm text-cyan-100/95 2xl:text-base">{{
-													entry.licenseKey
-												}}</code>
+												<code
+													v-if="entry.licenseKey"
+													class="break-all text-sm text-cyan-100/95 2xl:text-base"
+													>{{ entry.licenseKey }}</code
+												>
 											</div>
 											<div class="mt-3 flex flex-wrap gap-2 2xl:gap-3">
 												<span
@@ -337,6 +427,13 @@
 													<span class="ml-1 text-white/70"
 														>({{ featureQuotaText(entry, fk) }})</span
 													>
+												</span>
+												<span
+													v-if="entryPoolGrantText(entry)"
+													class="rounded-full bg-cyan-500/15 px-3 py-1 text-sm text-cyan-100 ring-1 ring-cyan-400/30 2xl:px-4 2xl:py-1.5 2xl:text-base"
+												>
+													共用點數池
+													<span class="ml-1 text-white/70">({{ entryPoolGrantText(entry) }})</span>
 												</span>
 											</div>
 										</div>
@@ -374,7 +471,8 @@ import {
 	getFeatureKeyLabel,
 	getFeatureQuotaKind,
 	type FeatureKey,
-	type LicenseQuotaEntry,
+	type LicenseEntitlementRole,
+	type LicenseQuotaMap,
 	type LicenseState,
 } from "~/types/license"
 import { useApiBase } from "~/composables/core/useApiBase"
@@ -387,7 +485,9 @@ import { useConfirmDialog } from "~/composables/core/useConfirmDialog"
 import ConfirmDialog from "~/components/common/ConfirmDialog.vue"
 import AsyncPanel from "~/components/common/AsyncPanel.vue"
 import PageTabs from "~/components/common/PageTabs.vue"
-import { formatQuotaMaxText, formatQuotaUsedText, isQuotaExceeded } from "~/utils/licenseFormat"
+import QuotaStatusBadge from "~/components/license/QuotaStatusBadge.vue"
+import { formatPoolMaxText, formatQuotaMaxText } from "~/utils/licenseFormat"
+import { buildLicenseQuotaOverview, type QuotaStatusKind } from "~/utils/licenseQuotaOverview"
 
 definePageMeta({
 	layout: "default",
@@ -472,78 +572,33 @@ const activationMethodText = computed(() => {
 	return raw
 })
 
-type QuotaDetailStatusKind = "muted" | "rose" | "emerald"
+const quotaOverview = computed(() => buildLicenseQuotaOverview(license.value, getFeatureKeyLabel))
 
-type QuotaDetailRow = {
-	key: FeatureKey
-	label: string
-	licensed: boolean
-	used: string
-	maxText: string
-	statusText: string
-	statusKind: QuotaDetailStatusKind
+const isQuotaOverviewEmpty = computed(
+	() => quotaOverview.value.poolMembers.length + quotaOverview.value.deviceModules.length === 0,
+)
+
+const POOL_BAR_CLASSES: Record<QuotaStatusKind, string> = {
+	muted: "bg-white/30",
+	rose: "bg-rose-400/80",
+	amber: "bg-amber-400/80",
+	emerald: "bg-emerald-400/80",
 }
 
-const quotaStatusClass = (kind: QuotaDetailStatusKind) => {
-	if (kind === "muted") return "bg-white/10 text-white/60 ring-white/15"
-	if (kind === "rose") return "bg-rose-500/15 text-rose-100 ring-rose-400/30"
-	return "bg-emerald-500/15 text-emerald-100 ring-emerald-400/30"
-}
-
-const quotaDetailRows = computed<QuotaDetailRow[]>(() => {
-	const quotas = license.value.quotas ?? {}
-	const usage = license.value.usage ?? {}
-	const enabled = new Set(license.value.features ?? [])
-
-	return LICENSE_FEATURE_KEYS.map((key) => {
-		const label = getFeatureKeyLabel(key)
-		const licensed = enabled.has(key)
-		const kind = getFeatureQuotaKind(key)
-		const usedRaw = usage[key]?.usedDevices ?? 0
-		const usedPoints = usage[key]?.usedPoints
-		const usedText = formatQuotaUsedText(kind, usedRaw, usedPoints)
-		const maxText = formatQuotaMaxText(kind, quotas[key]?.maxDevices, quotas[key]?.maxPoints)
-
-		if (!licensed) {
-			return {
-				key,
-				label,
-				licensed: false,
-				used: usedText,
-				maxText,
-				statusText: "未授權",
-				statusKind: "muted" as const,
-			}
-		}
-
-		const exceeded = isQuotaExceeded(
-			kind,
-			usedRaw,
-			quotas[key]?.maxDevices,
-			usedPoints,
-			quotas[key]?.maxPoints,
-		)
-		const statusText = exceeded ? "已滿" : "正常"
-		const statusKind: QuotaDetailStatusKind = exceeded ? "rose" : "emerald"
-
-		return {
-			key,
-			label,
-			licensed: true,
-			used: usedText,
-			maxText,
-			statusText,
-			statusKind,
-		}
-	})
-})
+const getPoolBarClass = (kind: QuotaStatusKind) => POOL_BAR_CLASSES[kind]
 
 const featureQuotaText = (entry: LicenseListRow, key: FeatureKey) => {
 	return formatQuotaMaxText(
-		getFeatureQuotaKind(key),
+		getFeatureQuotaKind(license.value.quotaUnits, key),
 		entry.quotas?.[key]?.maxDevices,
-		entry.quotas?.[key]?.maxPoints,
 	)
+}
+
+/** 該 LK 授予的共用點數池上限文字；未授予池額度回傳空字串 */
+const entryPoolGrantText = (entry: LicenseListRow) => {
+	const grant = entry.quotas?.points_pool
+	if (!grant || grant.maxPoints == null) return ""
+	return formatPoolMaxText(grant.maxPoints)
 }
 
 type LicenseListRow = {
@@ -551,9 +606,12 @@ type LicenseListRow = {
 	licenseKey: string
 	roleLabel: string
 	features: FeatureKey[]
-	quotas?: Partial<Record<FeatureKey, LicenseQuotaEntry>>
-	legacyMerged?: boolean
-	legacyUnknown?: boolean
+	quotas?: LicenseQuotaMap
+}
+
+const ENTITLEMENT_ROLE_LABELS: Record<LicenseEntitlementRole, string> = {
+	main: "主 License Key",
+	extension: "副 License Key",
 }
 
 const licenseListRows = computed<LicenseListRow[]>(() => {
@@ -572,48 +630,13 @@ const licenseListRows = computed<LicenseListRow[]>(() => {
 		]
 	}
 
-	const ent = license.value.licenseEntitlements ?? []
-	if (ent.length > 0) {
-		const mainLk = license.value.licenseKey ?? ""
-		return ent.map((e, i) => ({
-			id: `${e.licenseKey}-${i}`,
-			licenseKey: e.licenseKey,
-			roleLabel: e.licenseKey === mainLk ? "主 License Key" : "副 License Key",
-			features: [...e.features],
-			quotas: e.quotas ?? {},
-		}))
-	}
-
-	const rows: LicenseListRow[] = []
-	const ext = license.value.extensionKeys ?? []
-	const main = license.value.licenseKey?.trim() || ""
-	const feats = license.value.features ?? []
-
-	if (main) {
-		rows.push({
-			id: "legacy-main",
-			licenseKey: main,
-			roleLabel: "主 License Key",
-			features: [...feats],
-			quotas: {},
-			legacyMerged: ext.length > 0,
-		})
-	}
-
-	for (const k of ext) {
-		const kk = k.trim()
-		if (!kk || (main && kk === main)) continue
-		rows.push({
-			id: `legacy-ext-${kk}`,
-			licenseKey: kk,
-			roleLabel: "副 License Key",
-			features: [],
-			quotas: {},
-			legacyUnknown: true,
-		})
-	}
-
-	return rows
+	return (license.value.licenseEntitlements ?? []).map((e, i) => ({
+		id: `${e.licenseKey ?? e.role}-${i}`,
+		licenseKey: e.licenseKey ?? "",
+		roleLabel: ENTITLEMENT_ROLE_LABELS[e.role] ?? "副 License Key",
+		features: [...e.features],
+		quotas: e.quotas ?? {},
+	}))
 })
 
 const refreshLicense = async () => {
