@@ -1,9 +1,10 @@
 import type { FeatureKey, LicenseState } from "~/types/license"
 import { useAuth } from "~/composables/core/useAuth"
 import { useApiBase } from "~/composables/core/useApiBase"
-import { isApiRateLimitError } from "~/utils/apiError"
+import { ApiRequestError, isApiRateLimitError } from "~/utils/apiError"
 
 const DEFAULT_LICENSE: LicenseState = {
+	runtimeSync: "pending",
 	features: [],
 	expired: false,
 	canActivate: false,
@@ -102,11 +103,53 @@ export const useLicense = () => {
 		isAuthenticated.value && lastLoadedAt.value > 0 && loadedFor.value === owner.value
 	)
 
+	const mutateLicense = async (
+		action: "activate" | "offline-import" | "reset",
+		body?: Record<string, unknown>
+	) => {
+		try {
+			return await request<LicenseState>(`/license/${action}`, { method: "POST", body })
+		} catch (error) {
+			if (error instanceof ApiRequestError && error.backendCode === "LICENSE_LOCAL_COMMIT_FAILED") {
+				await fetchLicense({ force: true }).catch(() => {})
+			}
+			throw error
+		}
+	}
+
+	const watchRuntimeSync = () => {
+		if (import.meta.server) return
+		watch(
+			() => isLoaded.value && license.value.runtimeSync === "pending",
+			(pending, _, onCleanup) => {
+				if (!pending) return
+				let disposed = false
+				let timer: ReturnType<typeof setTimeout>
+
+				const poll = async () => {
+					await fetchLicense({ force: true }).catch(() => {})
+					if (!disposed && isLoaded.value && license.value.runtimeSync === "pending") {
+						timer = setTimeout(poll, 10_000)
+					}
+				}
+
+				timer = setTimeout(poll, 10_000)
+				onCleanup(() => {
+					disposed = true
+					clearTimeout(timer)
+				})
+			},
+			{ immediate: true }
+		)
+	}
+
 	return {
 		license: computed(() => isLoaded.value ? license.value : DEFAULT_LICENSE),
 		isLoading: readonly(isLoading),
 		isLoaded,
 		fetchLicense,
+		mutateLicense,
+		watchRuntimeSync,
 		hasFeature,
 		canLoadFeature,
 	}

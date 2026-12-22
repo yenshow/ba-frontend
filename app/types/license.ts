@@ -106,6 +106,7 @@ export type LicenseEntitlementEntry = {
 }
 
 export type LicenseState = {
+	runtimeSync: "applied" | "pending"
 	features: FeatureKey[]
 	/** 預留：買斷制目前後端固定 `false` */
 	expired: boolean

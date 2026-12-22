@@ -18,6 +18,6 @@ export const toLegacyRouteRedirectRules = () =>
 	Object.fromEntries(
 		Object.entries(LEGACY_ROUTE_REDIRECTS).map(([from, to]) => [
 			from,
-			{ redirect: { to, statusCode: 301 } },
+			{ redirect: { to, statusCode: 301 as const } },
 		])
 	)

@@ -358,7 +358,11 @@ export const useExternalDatabaseSyncForm = () => {
 	const handleTestConnection = async () => {
 		isTesting.value = true
 		try {
-			await request<{ ok: boolean }>("/external-sync/test-connection", {
+			const targetTable = dialog.form.targetTable.trim()
+			const columns = orderedFields.value
+				.filter((field) => dialog.form.mappings[field.key]?.enabled)
+				.map((field) => dialog.form.mappings[field.key]?.targetColumn.trim() ?? "")
+			const result = await request<{ ok: boolean; targetChecked: boolean }>("/external-sync/test-connection", {
 				method: "POST",
 				body: {
 					dbType: dialog.form.dbType,
@@ -367,11 +371,14 @@ export const useExternalDatabaseSyncForm = () => {
 					database: dialog.form.database,
 					username: dialog.form.username,
 					password: dialog.form.password,
+					eventType: dialog.mode === "edit" ? dialog.form.eventType : undefined,
+					targetTable,
+					columns,
 				},
 			})
-			toast.success(TOAST.EXTERNAL_DB_CONNECTED)
+			toast.success(result.targetChecked ? "連線、目標表與欄位檢查通過" : TOAST.EXTERNAL_DB_CONNECTED)
 		} catch (e) {
-			handleError(e, "連線失敗")
+			toast.error(resolveFormApiError(e, "連線失敗"))
 		} finally {
 			isTesting.value = false
 		}

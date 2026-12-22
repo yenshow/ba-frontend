@@ -190,6 +190,7 @@ const API_ERROR_USER_MESSAGES: Record<string, string> = {
 	INVALID_OFFLINE_LICENSE_SIGNATURE: "授權簽章驗證失敗",
 	INVALID_LICENSE_PRODUCT: "授權產品不符",
 	OFFLINE_LICENSE_DEVICE_MISMATCH: "離線授權檔與本機設備不符，請重新產生申請檔",
+	LICENSE_LOCAL_COMMIT_FAILED: "授權中心已接受啟用，本機無法確認寫入。請先重新載入授權狀態",
 	LICENSE_MAIN_REQUIRED: "請先啟用主 License Key，再追加副 License Key",
 	PARENT_NOT_ACTIVE: "授權平台上的主 License Key 尚未啟用，請先完成主 License Key 啟用",
 	LICENSE_QUOTA_INVALID: "授權配額值無效，已保留原本授權，請聯絡授權窗口重新簽發",

@@ -35,6 +35,9 @@
 				</button>
 			</div>
 		</header>
+		<p v-if="isLoaded && license.runtimeSync === 'pending'" role="status" class="text-sm text-theme-muted">
+			背景服務正在套用授權，未完成時會自動重試。
+		</p>
 
 		<div class="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start 2xl:gap-8">
 			<div
@@ -497,7 +500,8 @@ const canAdmin = useAdminOnly()
 const canPlatformAdmin = usePlatformAdmin()
 
 const { request } = useApiBase()
-const { license, fetchLicense, isLoaded } = useLicense()
+const { license, fetchLicense, isLoaded, mutateLicense, watchRuntimeSync } = useLicense()
+watchRuntimeSync()
 const toast = useToast()
 const { handleError } = useErrorHandler()
 
@@ -643,6 +647,17 @@ const refreshLicense = async () => {
 	await fetchLicense({ force: true })
 }
 
+const reportLicenseCommit = async (result: LicenseState, message: string) => {
+	if (result.runtimeSync === "pending") toast.info(`${message}，背景服務同步中`)
+	else toast.success(message)
+
+	try {
+		await refreshLicense()
+	} catch (error) {
+		handleError(error, "授權已儲存，重新載入失敗")
+	}
+}
+
 const clearOfflineResponseSelection = () => {
 	offlineResponsePayload.value = null
 	offlineResponseFileName.value = ""
@@ -655,12 +670,8 @@ const handleActivateOnline = async () => {
 	isSubmittingOnline.value = true
 	try {
 		const lk = licenseKeyInput.value.trim()
-		await request<LicenseState>("/license/activate", {
-			method: "POST",
-			body: { licenseKey: lk },
-		})
-		await refreshLicense()
-		toast.success(TOAST.LICENSE_ONLINE_ACTIVATED)
+		const result = await mutateLicense("activate", { licenseKey: lk })
+		await reportLicenseCommit(result, TOAST.LICENSE_ONLINE_ACTIVATED)
 	} catch (error) {
 		handleError(error, "線上啟用失敗", { context: "save" })
 	} finally {
@@ -672,11 +683,10 @@ const handleResetLicense = async () => {
 	if (!canPlatformAdmin.value || isResettingLicense.value) return
 	isResettingLicense.value = true
 	try {
-		await request<LicenseState>("/license/reset", { method: "POST" })
-		await refreshLicense()
+		const result = await mutateLicense("reset")
 		offlineStep.value = 1
 		clearOfflineResponseSelection()
-		toast.success(TOAST.LICENSE_LOCAL_RESET)
+		await reportLicenseCommit(result, TOAST.LICENSE_LOCAL_RESET)
 	} catch (error) {
 		handleError(error, "重置授權失敗")
 	} finally {
@@ -763,13 +773,9 @@ const handleImportOffline = async () => {
 	if (!payload || isSubmittingOffline.value) return
 	isSubmittingOffline.value = true
 	try {
-		await request<LicenseState>("/license/offline-import", {
-			method: "POST",
-			body: payload,
-		})
-		await refreshLicense()
+		const result = await mutateLicense("offline-import", payload)
 		clearOfflineResponseSelection()
-		toast.success(TOAST.LICENSE_OFFLINE_IMPORTED)
+		await reportLicenseCommit(result, TOAST.LICENSE_OFFLINE_IMPORTED)
 	} catch (error) {
 		handleError(error, "離線授權匯入失敗", { context: "save" })
 	} finally {
