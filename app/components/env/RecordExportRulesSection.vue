@@ -36,6 +36,13 @@
 					<div class="flex shrink-0 items-center gap-2 self-end sm:self-auto">
 						<button
 							type="button"
+							class="rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-sm text-white/85 hover:bg-white/15"
+							@click="selectedRunRule = r"
+						>
+							執行紀錄
+						</button>
+						<button
+							type="button"
 							class="rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-sm text-white/85 hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-50"
 							:disabled="formDisabled"
 							aria-label="編輯規則"
@@ -56,6 +63,7 @@
 				</div>
 			</div>
 		</AsyncPanel>
+		<RecordExportRunsDialog v-if="selectedRunRule" :rule="selectedRunRule" @close="selectedRunRule = null" />
 
 		<Teleport to="body">
 			<Transition name="dialog-fade">
@@ -589,6 +597,7 @@
 
 <script setup lang="ts">
 import AsyncPanel from "~/components/common/AsyncPanel.vue";
+import RecordExportRunsDialog from "~/components/env/RecordExportRunsDialog.vue";
 import UnsavedRouteGuard from "~/components/common/UnsavedRouteGuard.vue"
 import ConfirmDialog from "~/components/common/ConfirmDialog.vue";
 import FilterDropdown from "~/components/common/FilterDropdown.vue";
@@ -619,6 +628,7 @@ type RuleListItem = {
 	eventType?: string;
 };
 
+const selectedRunRule = ref<RuleListItem | null>(null);
 const confirmDialog = useConfirmDialog();
 const showConfirmDialog = confirmDialog.showDialog;
 const confirmDialogConfig = confirmDialog.config;

@@ -1,17 +1,22 @@
 <template>
 	<section class="section-card h-full">
-		<div class="mb-4 flex flex-wrap items-center gap-x-4">
-			<h2 class="text-lg font-semibold text-theme-primary 2xl:text-xl">營運設定</h2>
-			<span v-if="isSaving" class="text-sm text-theme-muted" aria-live="polite">儲存中…</span>
-			<button
-				v-else-if="hasUnsavedChanges"
-				type="button"
-				class="rounded bg-white/10 px-3 py-1 text-sm text-theme-primary disabled:opacity-50"
-				:disabled="formDisabled"
-				@click="handleSave()"
-			>
-				儲存變更
-			</button>
+		<div class="mb-4 space-y-2">
+			<div class="flex flex-wrap items-center gap-x-4">
+				<h2 class="text-lg font-semibold text-theme-primary 2xl:text-xl">營運設定</h2>
+				<span v-if="isSaving" class="text-sm text-theme-muted" aria-live="polite">儲存中…</span>
+				<button
+					v-else-if="hasUnsavedChanges"
+					type="button"
+					class="rounded bg-white/10 px-3 py-1 text-sm text-theme-primary disabled:opacity-50"
+					:disabled="formDisabled"
+					@click="handleSave()"
+				>
+					儲存變更
+				</button>
+			</div>
+			<p class="text-sm text-theme-muted 2xl:text-base">
+				平台歸檔為本機保險（按日 CSV／xlsx），不是客戶系統取用介面；客戶交付請用右側資料匯出。
+			</p>
 		</div>
 
 		<AsyncPanel
